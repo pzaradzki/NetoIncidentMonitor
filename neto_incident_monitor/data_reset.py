@@ -5,7 +5,7 @@ import re
 import shutil
 import stat
 
-from neto_incident_monitor.runtime_paths import DATA, FROZEN, LOG_DIR
+from neto_incident_monitor.runtime_paths import DATA, EQUIPMENT_DB_NAME, EQUIPMENT_GUIDE_SUFFIX, FROZEN, LOG_DIR
 
 RUNTIME_NAMES = {
     "config.json", "config.tmp", "seen.json", "seen.tmp", "history.json", "history.tmp",
@@ -14,6 +14,8 @@ RUNTIME_NAMES = {
     "filter-layouts.json", "filter-layouts.tmp",
     "history.state.sqlite3", "history.state.sqlite3-journal",
     "history.state.sqlite3-wal", "history.state.sqlite3-shm",
+    *(EQUIPMENT_DB_NAME + suffix for suffix in ('', '-journal', '-wal', '-shm')),
+    EQUIPMENT_DB_NAME + EQUIPMENT_GUIDE_SUFFIX,
 }
 LOG_ARTIFACT = re.compile(r"(?:monitor\.log|login-diagnostics\.jsonl)(?:\.[1-9]\d*)?\Z")
 RUNTIME_EXTRA = re.compile(r"dashboard-cache\.json\.[a-zA-Z0-9_-]+\.tmp\Z")

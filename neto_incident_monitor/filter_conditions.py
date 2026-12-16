@@ -27,7 +27,6 @@ TERM = re.compile(
     r'(?P<argument>.*)', re.ASCII)
 RELATIVE_ARGUMENT = re.compile(r'@(minute|hour|dayofweek|week|month|quarter|year)@(ago|ahead)@[1-9][0-9]{0,5}')
 CATALOG_DATE_ARGUMENT = re.compile(r'@dayofweek@ago@[1-9][0-9]{0,5}')
-CATALOG_OPERATORS = {'9': {'RELATIVELT'}, '6': {'ISEMPTY', 'ISNOTEMPTY'}}
 CATALOG_ITEM_FIELDS = {'sc_task': 'request_item.cat_item', 'sc_req_item': 'cat_item'}
 COMPARABLE_TYPES = {'boolean', 'choice', 'integer', 'string', 'reference'}
 DATE_TYPES = {'glide_date', 'glide_date_time', 'calendar_date'}
@@ -35,6 +34,21 @@ METADATA_LIFETIME = 24 * 60 * 60
 METADATA_BACKOFF = 60
 VALIDATION_VERSION = 1
 UNSUPPORTED_DIRECTIVES = ('123TEXTQUERY321', 'RLQUERY', 'ENDRLQUERY', 'GROUPBY')
+
+
+@dataclass(frozen=True)
+class CatalogRule:
+    argument: re.Pattern[str]
+    reference_required: bool = False
+
+
+EMPTY_ARGUMENT = CatalogRule(re.compile(''))
+COMMON_CATALOG_RULES = {('6', 'ISEMPTY'): EMPTY_ARGUMENT, ('6', 'ISNOTEMPTY'): EMPTY_ARGUMENT,
+                        ('9', 'RELATIVELT'): CatalogRule(CATALOG_DATE_ARGUMENT),
+                        ('8', '='): CatalogRule(IDENTIFIER, reference_required=True)}
+CATALOG_RULES = {table: COMMON_CATALOG_RULES.copy() for table in ('sc_task', 'sc_req_item')}
+CATALOG_DIAGNOSTIC_OPERATORS = {operator for rules in CATALOG_RULES.values() for _, operator in rules}
+CATALOG_TYPES = {'6': 'text', '8': 'reference', '9': 'date'}
 
 
 @dataclass(frozen=True)
@@ -112,6 +126,7 @@ class Variable:
     type: str
     item: str | None
     variable_set: str | None
+    reference: str | None
 
 
 @dataclass(frozen=True)
@@ -151,7 +166,10 @@ def _variable_definition(result, identifier):
                    for value in (item, variable_set))
             or not (item or variable_set)):
         raise DashboardReadError('filter_variable_metadata', retryable=False)
-    return Variable(kind, item or None, variable_set or None)
+    reference = result.get('reference')
+    if not isinstance(reference, str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,95}', reference):
+        reference = None
+    return Variable(kind, item or None, variable_set or None, reference)
 
 
 def _explicit_catalog_item(conditions, table):
@@ -231,23 +249,47 @@ class ConditionValidator:
 
     def catalog_condition(self, table, condition, item):
         field = condition.field
-        if table not in CATALOG_ITEM_FIELDS:
-            raise FilterConditionError('filter_variable_context', field=field)
-        identifier = field.removeprefix('variables.')
-        if not IDENTIFIER.fullmatch(identifier):
-            raise FilterConditionError('filter_condition_value', field=field)
-        if condition.goto or condition.operator not in {'RELATIVELT', 'ISEMPTY', 'ISNOTEMPTY'}:
-            raise FilterConditionError('filter_condition_operator', field=field)
-        variable = self.lookup(('catalog_variable', identifier), lambda: _variable_definition(
-            catalog_variable_metadata(self.page, self.stop, self.diagnostics, identifier), identifier))
-        if condition.operator not in CATALOG_OPERATORS.get(variable.type, ()):
-            raise FilterConditionError('filter_condition_operator', field=field)
-        if condition.operator == 'RELATIVELT' and not CATALOG_DATE_ARGUMENT.fullmatch(condition.argument):
-            raise FilterConditionError('filter_condition_value', field=field)
-        if item is not None and item != variable.item:
-            if variable.variable_set is None or not self.lookup(('catalog_membership', item, variable.variable_set),
-                    lambda: catalog_set_membership(self.page, self.stop, self.diagnostics, item, variable.variable_set)):
+        started = monotonic()
+        operator = condition.operator
+        facts = {'api_target': table, 'catalog_operator': operator if operator in CATALOG_DIAGNOSTIC_OPERATORS else 'other',
+                 'catalog_type': 'unknown',
+                 'outcome': 'error'}
+        try:
+            rules = CATALOG_RULES.get(table)
+            if rules is None:
                 raise FilterConditionError('filter_variable_context', field=field)
+            identifier = field.removeprefix('variables.')
+            if not IDENTIFIER.fullmatch(identifier):
+                raise FilterConditionError('filter_condition_value', field=field)
+            if condition.goto or not any(allowed == operator for _, allowed in rules):
+                raise FilterConditionError('filter_condition_operator', field=field)
+            variable = self.lookup(('catalog_variable', identifier), lambda: _variable_definition(
+                catalog_variable_metadata(self.page, self.stop, self.diagnostics, identifier), identifier))
+            facts['catalog_type'] = CATALOG_TYPES.get(variable.type, 'other')
+            rule = rules.get((variable.type, operator))
+            if rule is None:
+                raise FilterConditionError('filter_condition_operator', field=field)
+            if not rule.argument.fullmatch(condition.argument):
+                raise FilterConditionError('filter_condition_value', field=field)
+            if rule.reference_required and variable.reference is None:
+                raise DashboardReadError('filter_variable_metadata', retryable=False)
+            if item is not None and item != variable.item:
+                if variable.variable_set is None or not self.lookup(('catalog_membership', item, variable.variable_set),
+                        lambda: catalog_set_membership(self.page, self.stop, self.diagnostics, item, variable.variable_set)):
+                    raise FilterConditionError('filter_variable_context', field=field)
+            facts['outcome'] = 'returned'
+        except DashboardReadError as error:
+            facts['read_reason'] = error.reason
+            raise
+        except AuthenticationRequired:
+            facts.update(outcome='authentication', read_reason='authentication_required')
+            raise
+        except Cancelled:
+            facts['outcome'] = 'cancelled'
+            raise
+        finally:
+            measured_record(self.diagnostics, 'filter_catalog_condition',
+                            duration_ms=round((monotonic() - started) * 1000), **facts)
 
     def validate(self, table, conditions, sort_fields):
         for field in dict.fromkeys(sort_fields):

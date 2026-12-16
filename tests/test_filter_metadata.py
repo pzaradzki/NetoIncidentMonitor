@@ -378,6 +378,83 @@ class FilterMetadataTests(unittest.TestCase):
         self.assertEqual(read_filter_records(page, stop, log, dict(saved, columns=[])), {})
         page.evaluate.assert_called_once()
 
+    def test_wrapped_catalog_filter_accepts_reference_equality_and_preserves_every_term(self):
+        from neto_incident_monitor.login_diagnostics import LoginDiagnostics, _logger
+
+        text_variable, reference_variable, another_reference, value = (character * 32 for character in '1234')
+        query = (f'active=true^variables.{text_variable}ISNOTEMPTY^state!=3'
+                 f'^variables.{reference_variable}={value}')
+        table_fields = {key: {} for key in ('sys_id', 'active', 'state')}
+        definitions = {text_variable: ('6', ''), reference_variable: ('8', 'sys_user'),
+                       another_reference: ('8', 'cmdb_ci')}
+        page = Mock()
+        requests = []
+
+        def respond(_script, request):
+            route, params = request['route'], request['params']
+            requests.append(route)
+            if route.startswith('/api/now/ui/meta/'):
+                result = {'columns': table_fields}
+            elif route.startswith('/api/now/table/item_option_new/'):
+                identifier = route.rsplit('/', 1)[1]
+                kind, reference = definitions[identifier]
+                self.assertIn('reference', params['sysparm_fields'].split(','))
+                result = dict(sys_id=identifier, type=kind, active='true', cat_item='5' * 32,
+                              variable_set='', reference=reference)
+            else:
+                self.assertEqual(route, '/api/now/table/sc_task')
+                self.assertEqual(params['sysparm_query'], query + '^ORDERBYsys_id')
+                return {'status': 200, 'next': False, 'result': [], 'total': '0'}
+            return {'status': 200, 'next': False, 'result': result}
+
+        page.evaluate.side_effect = respond
+        stop, cache = Event(), {}
+        target = 'sc_task_list.do?' + urlencode(dict(sysparm_query=query, sysparm_first_row=1, sysparm_view=''))
+        address = ORIGIN + '/now/nav/ui/classic/params/target/' + quote(target, safe='')
+        log = LoginDiagnostics(source='filter_read', request_id=41)
+        with self.assertLogs(_logger, level='INFO') as captured:
+            metadata, _ = discover_query(page, stop, log, {'url': address}, 'account', cache)
+            self.assertEqual((metadata['view'], metadata['query']), ('default', query))
+            self.assertIsNotNone(validate_fields(page, stop, log, dict(table='sc_req_item',
+                                 query=f'variables.{another_reference}={value}'), cache))
+        for token in (text_variable, reference_variable, another_reference, value, query):
+            self.assertNotIn(token, '\n'.join(captured.output))
+        audits = [event for record in captured.records if
+                  (event := json.loads(record.getMessage()))['event'] == 'filter_catalog_condition']
+        self.assertEqual([(r['catalog_type'], r['catalog_operator'], r['api_target']) for r in audits],
+                         [('text', 'ISNOTEMPTY', 'sc_task'), ('reference', '=', 'sc_task'),
+                          ('reference', '=', 'sc_req_item')])
+        self.assertTrue(all(r['request_id'] == 41 and r['outcome'] == 'returned' and 'duration_ms' in r for r in audits))
+        saved = saved_query({'url': address, 'list_definition': json.loads(json.dumps(metadata))}, 'account')
+        requests.clear()
+        self.assertEqual(read_filter_records(page, stop, Mock(), dict(saved, columns=[])), {})
+        self.assertEqual(requests, ['/api/now/table/sc_task'])
+
+    def test_catalog_reference_conditions_reject_wrong_value_type_and_metadata(self):
+        variable, value, item = (character * 32 for character in 'abc')
+        condition = f'variables.{variable}'
+        definition = dict(sys_id=variable, type='8', active='true', cat_item=item, variable_set='', reference='sys_user')
+        cases = (
+            (condition + '=', {}, 'filter_condition_value'),
+            (condition + '=display-name', {}, 'filter_condition_value'),
+            (condition + '=' + value, {'type': '6'}, 'filter_condition_operator'),
+            (condition + 'ISNOTEMPTY', {}, 'filter_condition_operator'),
+            (condition + '=' + value, {'reference': ''}, 'filter_variable_metadata'),
+            (condition + '=' + value, {'reference': 'unknown/path'}, 'filter_variable_metadata'),
+            (condition + '=' + value, {'active': 'false'}, 'filter_variable_missing'),
+            (f'cat_item={item}^{condition}={value}', {'cat_item': 'f' * 32}, 'filter_variable_context'),
+            (condition + '=' + value + '^OR' + condition + '=display-name', {}, 'filter_condition_value'),
+        )
+        schema = {'columns': {'sys_id': {}, 'cat_item': {}}}
+        for query, change, reason in cases:
+            with self.subTest(reason=reason, change=change), \
+                 patch('neto_incident_monitor.filter_conditions.field_metadata', return_value=schema), \
+                 patch('neto_incident_monitor.filter_conditions.catalog_variable_metadata',
+                       return_value={**definition, **change}):
+                with self.assertRaisesRegex(DashboardReadError, reason) as caught:
+                    validate_fields(Mock(), Event(), Mock(), dict(table='sc_req_item', query=query), {})
+                self.assertFalse(caught.exception.retryable)
+
     def test_layout_is_ordered_and_independent_of_hidden_required_fields(self):
         self.assertEqual(parse_layout(LAYOUT), (COLUMNS, False))
         profile = update_profile(None, COLUMNS)

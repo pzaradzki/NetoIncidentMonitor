@@ -7,8 +7,9 @@ from neto_incident_monitor.filter_conditions import FIELD_PATH, FilterConditionE
 from neto_incident_monitor.filter_definition import ready_definition
 from neto_incident_monitor.filter_metadata import discover_query, saved_query
 from neto_incident_monitor.analytics_api import READ_MESSAGES
-from neto_incident_monitor.theme import BG, SURFACE, TEXT, MUTED, ACCENT
+from neto_incident_monitor.theme import BG, SURFACE, TEXT, MUTED
 from neto_incident_monitor.columns import FIELDS, DEFAULT, age_minutes
+from neto_incident_monitor.tree_column_drag import TreeColumnDrag, column_at
 from neto_incident_monitor.widgets import IncidentMenu, PriorityDots, update_grid_scrollbar
 from neto_incident_monitor.login_diagnostics import diagnostic_read
 from contextlib import nullcontext
@@ -168,6 +169,7 @@ class App(DynamicColumns, TableLoading):
         self.visible_columns = []
         self.column_availability = {}
         self.column_widths = settings.get("column_widths", {})
+        self.equipment_window = None
         from neto_incident_monitor.ui import build_ui
         build_ui(self, settings)
         self.filter_selected()
@@ -288,118 +290,21 @@ class App(DynamicColumns, TableLoading):
         horizontal.grid_remove()
         table.configure(yscrollcommand=lambda first, last: update_grid_scrollbar(vertical, first, last),
                         xscrollcommand=lambda first, last: update_grid_scrollbar(horizontal, first, last))
-        table.column_drag = None
-        table.bind("<ButtonPress-1>", self.column_drag_start, add="+")
-        table.bind("<B1-Motion>", self.column_drag_motion, add="+")
-        table.bind("<ButtonRelease-1>", self.column_drag_end, add="+")
-        table.bind("<Triple-ButtonPress-1>", self.column_drag_start, add="+")
-        table.bind("<Escape>", self.column_drag_cancel, add="+")
+        table.heading_drag = TreeColumnDrag(
+            table, lambda column: self.toggle_sort(table, column),
+            lambda source, target: self.reorder_column(table, source, target),
+            before_press=lambda: self.cancel_column_fit(table),
+            after_resize=lambda: self.root.after_idle(lambda: self.sync_column_widths(table)),
+        )
         table.bind("<Button-3>", self.incident_context_menu)
         table.priority_dots = PriorityDots(table)
         return table
 
 
-    @staticmethod
-    def column_at(table, x):
-        identifier = table.identify_column(x)
-        if not identifier or identifier == "#0":
-            return None
-        index = int(identifier[1:]) - 1
-        columns = tuple(table["displaycolumns"])
-        return columns[index] if 0 <= index < len(columns) else None
+    column_at = staticmethod(column_at)
 
     def column_drag_start(self, event):
-        table = event.widget
-        region = table.identify_region(event.x, event.y)
-        if region == "separator":
-            self.cancel_column_fit(table)
-            table.column_resizing = True
-            return
-        if region != "heading":
-            return
-        self.cancel_column_fit(table)
-        column = self.column_at(table, event.x)
-        if column is not None:
-            table.column_drag = {"column": column, "x": event.x, "moved": False}
-            table.focus_set()
-            return "break"
-
-    def column_drag_motion(self, event):
-        table = event.widget
-        drag = table.column_drag
-        if drag is None:
-            return
-        if abs(event.x - drag["x"]) >= 8:
-            drag["moved"] = True
-            table.configure(cursor="fleur")
-        if drag["moved"]:
-            self.show_column_drop_marker(table, event.x, event.y)
-        return "break"
-
-    def show_column_drop_marker(self, table, x, y):
-        drag = table.column_drag
-        target = self.column_at(table, x)
-        visible = list(table["displaycolumns"])
-        if (table.identify_region(x, y) != "heading"
-                or target is None or target == drag["column"]):
-            self.hide_column_drop_marker(table)
-            return
-        widths = [table.column(key, "width") for key in visible]
-        index = visible.index(target)
-        # Match the actual drop: before a column when moving left, after it
-        # when moving right. Account for horizontal scrolling as well.
-        boundary = index + (visible.index(drag["column"]) < index)
-        position = sum(widths[:boundary]) - round(sum(widths) * table.xview()[0]) + 1
-        position = max(4, min(table.winfo_width() - 5, position))
-        marker = getattr(table, "column_drop_marker", None)
-        if marker is None:
-            marker = tk.Canvas(table, width=9, background=SURFACE,
-                               highlightthickness=0, borderwidth=0)
-            table.column_drop_marker = marker
-        height = max(24, table.winfo_height() - 2)
-        marker.configure(height=height)
-        marker.delete("all")
-        marker.create_polygon(0, 0, 9, 0, 4, 7, fill=ACCENT, outline="")
-        marker.create_line(4, 7, 4, height, fill=ACCENT, width=2)
-        marker.place(x=position - 4, y=1)
-        tk.Misc.lift(marker)
-
-    @staticmethod
-    def hide_column_drop_marker(table):
-        marker = getattr(table, "column_drop_marker", None)
-        if marker is not None:
-            marker.place_forget()
-
-    def column_drag_cancel(self, event):
-        table = event.widget
-        if table.column_drag is not None:
-            self.hide_column_drop_marker(table)
-            table.column_drag = None
-            table.configure(cursor="")
-            return "break"
-
-    def column_drag_end(self, event):
-        table = event.widget
-        drag = table.column_drag
-        if drag is None:
-            if getattr(table, "column_resizing", False):
-                table.column_resizing = False
-                self.root.after_idle(lambda: self.sync_column_widths(table))
-            return
-        self.hide_column_drop_marker(table)
-        table.column_drag = None
-        table.configure(cursor="")
-        if table.identify_region(event.x, event.y) != "heading":
-            return "break"
-        target = self.column_at(table, event.x)
-        if target is None:
-            return "break"
-        if not drag["moved"]:
-            if target == drag["column"]:
-                self.toggle_sort(table, target)
-            return "break"
-        self.reorder_column(table, drag["column"], target)
-        return "break"
+        return event.widget.heading_drag.press(event)
 
     def toggle_sort(self, table, column):
         if table.sort_column != column:
@@ -1128,6 +1033,12 @@ class App(DynamicColumns, TableLoading):
                 label = None
         if not label and field and not variable and len(field) <= 256 and re.fullmatch(FIELD_PATH, field):
             label = field
+        if variable:
+            subject = f'zmiennej katalogowej „{label}”' if label else 'zmiennej katalogowej'
+            if error.reason == 'filter_condition_operator':
+                return f'Operator dla {subject} jest poza zakresem obsługi aplikacji.'
+            if error.reason == 'filter_condition_value':
+                return f'Sprawdź wartość warunku dla {subject} w ServiceNow.'
         if label:
             return (f'Sprawdź warunek dla pola „{label}” w ServiceNow. '
                     'Upewnij się, że wybrano właściwy operator i uzupełniono wartość, jeśli jest wymagana.')
@@ -1828,6 +1739,24 @@ class App(DynamicColumns, TableLoading):
         except Exception:
             LOG.exception("Nie udało się otworzyć filmu instruktażowego Teams")
         messagebox.showerror("Instrukcja Teams", "Nie udało się otworzyć filmu w przeglądarce.", parent=parent)
+
+    def show_equipment(self):
+        if self.quitting:
+            return
+        if self.equipment_window is not None:
+            if not self.equipment_window.closing:
+                self.equipment_window.deiconify()
+                self.equipment_window.lift()
+            return
+        from neto_incident_monitor.equipment_ui import EquipmentWindow
+
+        window = self.equipment_window = EquipmentWindow(self.root)
+
+        def forget_window(event):
+            if event.widget is window:
+                self.equipment_window = None
+
+        window.bind('<Destroy>', forget_window, add='+')
 
     def import_favorites(self):
         if self.quitting or getattr(self, 'favorites_import', None) is not None:
@@ -2785,7 +2714,7 @@ class App(DynamicColumns, TableLoading):
         if self.quitting or not confirm_dialog(
             self.root, "Usuń wszystkie dane aplikacji",
             "Usunięte zostaną ustawienia, filtry i szablony, ustawienia kanałów, historia i stan wykryć, "
-            "oczekujące alerty, pamięć dashboardu, logi oraz profil Chromium z sesją logowania. "
+            "oczekujące alerty, pamięć dashboardu, zestaw sprzętu, logi oraz profil Chromium z sesją logowania. "
             "Operacja jest nieodwracalna. Aplikacja się zamknie, a przy następnym uruchomieniu "
             "może być potrzebne ponowne logowanie.",
             confirm_text="Usuń dane i zamknij",
@@ -2818,6 +2747,9 @@ class App(DynamicColumns, TableLoading):
         if not reset_data:
             self.save_window_layout()
         self.quitting = True
+        if self.equipment_window is not None:
+            self._equipment_shutdown = self.equipment_window.import_thread
+            self.equipment_window.destroy()
         self.release_check.close()
         self.dashboard_view.cache_writer.close(discard=reset_data)
         self.main_window.release()
@@ -2853,7 +2785,9 @@ class App(DynamicColumns, TableLoading):
                     executor.submit(lambda: None)
                     for executor in (self.history_writer, self.alert_writer)
                 ]
-            if not self.dashboard_view.cache_writer.idle or any(not future.done() for future in self._shutdown_writes):
+            equipment_thread = getattr(self, '_equipment_shutdown', None)
+            if (not self.dashboard_view.cache_writer.idle or any(not future.done() for future in self._shutdown_writes)
+                    or equipment_thread is not None and equipment_thread.is_alive()):
                 self.status.set("Zamykanie aplikacji. Oczekiwanie na zapis danych…")
                 self.root.after(100, self.finish_quit)
                 return

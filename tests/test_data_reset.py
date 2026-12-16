@@ -19,6 +19,8 @@ class DataResetTests(unittest.TestCase):
         self.data = self.root / "data"
         self.data.mkdir()
         for name in ("config.json", "seen.json", "history.state.sqlite3", "monitor.log.3",
+                     "equipment.sqlite3", "equipment.sqlite3-wal", "equipment.sqlite3-shm", "equipment.sqlite3-journal",
+                     "equipment.sqlite3.skip-sod-guide",
                      "dashboard-cache.json.synthetic.tmp", "login-diagnostics.jsonl.1"):
             (self.data / name).write_text("synthetic")
         profile = self.data / "browser-profile"
@@ -135,19 +137,22 @@ class DataResetTests(unittest.TestCase):
 
     def test_shutdown_waits_for_worker_and_writers(self):
         worker = Mock()
-        worker.is_alive.side_effect = [True, False, False, False]
+        worker.is_alive.side_effect = [True, False, False, False, False]
         future = Mock()
-        future.done.side_effect = [False, True, True, True, True]
+        future.done.side_effect = [False, True, True, True, True, True, True]
         history_writer, alert_writer = Mock(), Mock()
         history_writer.submit.return_value = future
         alert_writer.submit.return_value = future
         sender = Mock()
         sender.thread.is_alive.side_effect = [True, False, False]
+        equipment = Mock()
+        equipment.is_alive.side_effect = [True, False, False]
         app = SimpleNamespace(worker=worker, status=Mock(), root=Mock(), finish_quit=Mock(),
                               history_writer=history_writer, alert_writer=alert_writer, tray=None,
                               dashboard_view=SimpleNamespace(cache_writer=SimpleNamespace(idle=True)),
+                              _equipment_shutdown=equipment,
                               reset_data_on_exit=True, reset_started=time.monotonic(), teams_sender=sender, google_chat_sender=sender)
-        for _ in range(3):
+        for _ in range(4):
             App.finish_quit(app)
             app.root.destroy.assert_not_called()
         App.finish_quit(app)

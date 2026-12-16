@@ -122,7 +122,7 @@ def main():
                 print(json.dumps(summary), flush=True)
             return summary
     # Native focus/visibility tests must never compete with another test window.
-    native = {'tests.test_browser_window', 'tests.test_hidden_runtime_native',
+    native = {'tests.test_browser_window', 'tests.test_equipment', 'tests.test_equipment_table', 'tests.test_hidden_runtime_native',
               'tests.test_login_runtime_native', 'tests.test_shared_session'}
     isolated, parallel = [], []
     for target in modules:

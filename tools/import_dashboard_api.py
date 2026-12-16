@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import sys
 from tempfile import NamedTemporaryFile
-from xml.etree import ElementTree
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,34 +14,25 @@ from neto_incident_monitor.analytics_config import (dashboard_scope, held_querie
                                                     monthly_query, reference, request_queries, stale_l1_query)
 from neto_incident_monitor.dashboard import HELD_TITLES, LOST_TITLE, REQUEST_TITLES, STALE_L1_TITLE, TITLES, UNASSIGNED_TITLE
 from neto_incident_monitor.runtime_paths import DATA
+from neto_incident_monitor.xlsx_rows import NS, cell_value, shared_strings, worksheet_rows, worksheets
 
-NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 RISK_WINDOWS = (('hour', 1), ('hour', 2), ('hour', 4), ('hour', 24), ('hour', 48), ('minute', 5))
 
 
 def read_rows(path):
     with ZipFile(path) as book:
-        shared = []
-        if 'xl/sharedStrings.xml' in book.namelist():
-            tree = ElementTree.fromstring(book.read('xl/sharedStrings.xml'))
-            shared = [''.join(node.itertext()) for node in tree.findall('m:si', NS)]
-        for name in book.namelist():
-            if not re.fullmatch(r'xl/worksheets/sheet\d+\.xml', name):
-                continue
+        shared = shared_strings(book)
+        for name in worksheets(book):
             cells = {}
-            tree = ElementTree.fromstring(book.read(name))
-            for cell in tree.findall('.//m:c', NS):
-                address = cell.attrib['r']
-                if not re.fullmatch(r'[BE](?:9|[12][0-9]|3[0-5])', address):
-                    continue
-                if cell.find('m:f', NS) is not None:
-                    raise ValueError('Formula in a definition cell')
-                value = cell.findtext('m:v', default='', namespaces=NS)
-                if cell.get('t') == 's':
-                    value = shared[int(value)]
-                elif cell.get('t') == 'inlineStr':
-                    value = ''.join(part.text or '' for part in cell.findall('.//m:t', NS))
-                cells[address] = value
+            for row in worksheet_rows(book, name):
+                for cell in row.findall(NS + 'c'):
+                    address = cell.attrib['r']
+                    if not re.fullmatch(r'[BE](?:9|[12][0-9]|3[0-5])', address):
+                        continue
+                    value, kind = cell_value(cell, shared)
+                    if kind == 'formula':
+                        raise ValueError('Formula in a definition cell')
+                    cells[address] = value
             if cells.get('B9') == TITLES[0]:
                 end = 36 if any(cells.get(f'{column}{i}') for i in range(33, 36) for column in 'BE') else 33
                 rows = {' '.join(cells[f'B{i}'].split()): cells[f'E{i}'].strip() for i in range(9, end)}

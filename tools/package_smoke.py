@@ -4,6 +4,66 @@ import tempfile
 from pathlib import Path
 
 
+def check_equipment(root, directory):
+    from threading import Event
+    from time import monotonic, sleep
+
+    from neto_incident_monitor.equipment_data import EquipmentRecord, load_equipment
+    from neto_incident_monitor.equipment_export import export_equipment
+    from neto_incident_monitor.equipment_store import EquipmentStore
+    from neto_incident_monitor.equipment_ui import EquipmentWindow
+    from neto_incident_monitor.login_diagnostics import LoginDiagnostics
+
+    stop = Event()
+    workbook = directory / 'equipment.xlsx'
+    records = (
+        EquipmentRecord('sample-monitor', 'Sklep testowy', 'Monitor', '', 'Installed', None, None, None,
+                        ('', '000123', '')),
+        EquipmentRecord('sample-phone', 'Sklep testowy', 'Smartphone', '', 'Installed', None, None, None,
+                        ('', '123456789012347', '')),
+    )
+    assert export_equipment(workbook, records, stop) == 2
+    snapshot = load_equipment(workbook, stop, LoginDiagnostics(source='equipment'))
+    database = directory / 'equipment.sqlite3'
+    store = EquipmentStore(database)
+    store.save(store.compare(snapshot, stop), stop)
+    window = EquipmentWindow(root, database_path=database)
+    try:
+        deadline = monotonic() + 10
+        while window.stop_import is not None and monotonic() < deadline:
+            root.update()
+            sleep(.01)
+        assert window.stop_import is None and window.snapshot.row_count == 2
+        assert window.table.heading('asset_id_sl', 'text') == 'Asset ID'
+        assert window.exclusions_button.master.pack_slaves()[-2:] == [window.phones_button, window.exclusions_button]
+        for tile in window.tiles.values():
+            assert tile.itemcget(tile.icon, 'image')
+            left, top, right, bottom = tile.coords(tile.info_circle)
+            assert (right - left, bottom - top) == (14, 14)
+            assert top == tile.winfo_width() - right
+        window.request_import(show_guide=True)
+        guide = window.import_guide
+        for page in (2, 3):
+            guide.show(page)
+            assert any(hasattr(child, 'photo') for frame in guide.body.winfo_children()
+                       for child in frame.winfo_children())
+        guide.finish()
+        for column, example in enumerate(('od 1 do 31 marca', '„Przedłużona data” to 20 czerwca', 'od 1 kwietnia'), start=1):
+            assert example in window.tiles[1, column].info_tooltip.text
+        window.select_tile((1, 0))
+        assert len(window.visible_rows) == 2
+        window.phones_button.invoke()
+        assert [row.device for row in window.visible_rows] == ['sample-monitor']
+        window.phones_button.invoke()
+        window.search_query.set('000123')
+        while window.search_timer is not None and monotonic() < deadline:
+            root.update()
+            sleep(.01)
+        assert [row.device for row in window.visible_rows] == ['sample-monitor']
+    finally:
+        window.destroy()
+
+
 def main(output):
     import sys
     import tkinter as tk
@@ -31,6 +91,8 @@ def main(output):
             for tile in app.threatened_view.tiles:
                 assert all(widget.cget('background') == SURFACE for widget in (tile, *tile.labels))
             result["metric_backgrounds"] = "ok"
+            check_equipment(window, Path(directory))
+            result["equipment"] = "ok"
             if app.tray:
                 app.tray.stop()
         window.destroy()

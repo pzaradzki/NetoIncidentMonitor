@@ -3,7 +3,14 @@ import tkinter as tk
 from time import monotonic
 from tkinter.font import Font
 from PIL import Image, ImageDraw, ImageOps, ImageTk
-from neto_incident_monitor.theme import SURFACE, TEXT, ACCENT, MUTED
+from neto_incident_monitor.theme import SURFACE, TEXT, ACCENT, MUTED, EQUIPMENT_ACCENT
+
+
+def rounded_surface(width, height, background, fill, outline):
+    picture = Image.new('RGB', (width * 4, height * 4), background)
+    ImageDraw.Draw(picture).rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), radius=8 * 4,
+                                             fill=fill, outline=outline, width=4)
+    return picture
 
 
 def update_grid_scrollbar(scrollbar, first, last):
@@ -187,20 +194,20 @@ class IncidentMenu(tk.Toplevel):
         self.body = tk.Frame(self, background=SURFACE, pady=4)
         self.body.pack(padx=1, pady=1)
         self.bind("<Escape>", lambda event: self.destroy())
-        self.bind("<Down>", lambda event: self.select((self.selected + 1) % len(self.rows)))
-        self.bind("<Up>", lambda event: self.select((self.selected - 1) % len(self.rows)))
+        self.bind("<Down>", lambda event: self.move_selection(1))
+        self.bind("<Up>", lambda event: self.move_selection(-1))
         self.bind("<Return>", lambda event: self.invoke(self.selected))
         self.bind("<ButtonPress-1>", self.outside_click)
         self.bind("<ButtonPress-3>", self.redirect_right_click)
         self.bind("<FocusOut>", lambda event: self.after_idle(self.check_focus))
 
-    def add_command(self, label, command):
+    def add_command(self, label, command, *, enabled=True):
         index = len(self.rows)
-        row = tk.Label(self.body, text=label, background=SURFACE, foreground=TEXT,
-                       font=("Segoe UI", 10), anchor="w", padx=14, pady=8, cursor="hand2")
+        row = tk.Label(self.body, text=label, background=SURFACE, foreground=TEXT if enabled else MUTED,
+                       font=("Segoe UI", 10), anchor="w", padx=14, pady=8, cursor="hand2" if enabled else "arrow")
         row.pack(fill="x", padx=4)
-        self.rows.append((row, command))
-        row.bind("<Enter>", lambda event: self.select(index))
+        self.rows.append((row, command if enabled else None))
+        row.bind("<Enter>", lambda event: self.select(index if enabled else -1))
         row.bind("<ButtonRelease-1>", lambda event: self.invoke(index))
 
     def add_separator(self):
@@ -212,11 +219,22 @@ class IncidentMenu(tk.Toplevel):
             row.configure(background=ACCENT if i == index else SURFACE)
         return "break"
 
+    def move_selection(self, step):
+        indexes = [index for index, (_, command) in enumerate(self.rows) if command is not None]
+        if not indexes:
+            return "break"
+        if self.selected in indexes:
+            position = indexes.index(self.selected) + step
+        else:
+            position = 0 if step > 0 else -1
+        return self.select(indexes[position % len(indexes)])
+
     def invoke(self, index):
         if 0 <= index < len(self.rows):
             command = self.rows[index][1]
-            self.destroy()
-            command()
+            if command is not None:
+                self.destroy()
+                command()
         return "break"
 
     def outside_click(self, event):
@@ -312,7 +330,8 @@ class Toggle(tk.Canvas):
 
 class RoundedButton(tk.Canvas):
     """A button with the same command/state interface as the sidebar buttons."""
-    def __init__(self, parent, text, command, primary=False, background=SURFACE, icon=None, compact=False):
+    def __init__(self, parent, text, command, primary=False, background=SURFACE, icon=None, compact=False,
+                 *, palette=None, outline=None):
         from tkinter.font import Font
         self.text_width = Font(parent, font=("Segoe UI", 9)).measure(text)
         self.icon = icon
@@ -322,6 +341,8 @@ class RoundedButton(tk.Canvas):
         super().__init__(parent, width=width, height=self.button_height, bg=background, bd=0,
                          highlightthickness=0, takefocus=True, cursor="hand2")
         self.text, self.command, self.primary = text, command, primary
+        self.palette = palette
+        self.outline = outline
         self.enabled, self.hover = True, False
         self.bind("<Configure>", self.redraw)
         self.bind("<Enter>", lambda _: self.set_hover(True))
@@ -346,17 +367,22 @@ class RoundedButton(tk.Canvas):
         self.delete("all")
         width, height = max(self.min_width, self.winfo_width()), self.button_height
         color = (ACCENT if self.primary else "#373c46")
-        if self.hover and self.enabled:
+        foreground = TEXT if self.enabled else "#747b88"
+        focus_border = '#606875'
+        if self.palette and self.enabled:
+            normal, hover, foreground, focus_border = self.palette
+            color = hover if self.hover else normal
+        elif self.hover and self.enabled:
             color = "#f04b59" if self.primary else "#484f5c"
         if not self.enabled:
             color = "#30343c"
-        picture = Image.new("RGB", (width * 4, height * 4), self.cget("background"))
-        draw = ImageDraw.Draw(picture)
-        draw.rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), radius=8 * 4,
-                               fill=color, outline='#606875' if str(self.tk.call('focus')) == str(self) else color, width=4)
-        foreground = TEXT if self.enabled else "#747b88"
+        border = self.outline if self.enabled and self.outline is not None else color
+        if str(self.tk.call('focus')) == str(self):
+            border = focus_border
+        picture = rounded_surface(width, height, self.cget('background'), color, border)
         if self.icon:
-            self.draw_icon(draw, (width - self.text_width - 22) / 2 if self.text else (width - 16) / 2, (height - 16) / 2, foreground)
+            self.draw_icon(ImageDraw.Draw(picture, 'RGBA'), (width - self.text_width - 22) / 2 if self.text else (width - 16) / 2,
+                           (height - 16) / 2, foreground)
         self.picture = ImageTk.PhotoImage(picture.resize((width, height), Image.Resampling.LANCZOS), master=self)
         self.create_image(0, 0, image=self.picture, anchor="nw")
         self.create_text(width / 2 + (11 if self.icon else 0), height / 2, text=self.text,
@@ -414,16 +440,62 @@ WORK_BADGES = {'running': ('Aktualizuje', '#2c435c', '#a9cdf5'),
                'queued': ('W kolejce', '#4d3e25', '#f5cd87')}
 
 
-def draw_updating_badge(canvas, draw, left, center_y, running):
+def draw_updating_badge(canvas, draw, left, center_y, running, *, stacked=False):
     text, background, foreground = WORK_BADGES['running' if running else 'queued']
     right = left + UPDATING_BADGE_WIDTH
-    draw.rounded_rectangle((left * 4, (center_y - 11) * 4, right * 4, (center_y + 11) * 4),
-                           radius=44, fill=background)
+    radius = 9 if stacked else 11
+    draw.rounded_rectangle((left * 4, (center_y - radius) * 4, right * 4, (center_y + radius) * 4),
+                           radius=radius * 4, fill=background)
     canvas.create_text((left + right) / 2, center_y, text=text,
-                       fill=foreground, font=('Segoe UI', 8))
+                       fill=foreground, font=('Segoe UI', -11))
 
 
-class ThreatenedIncidentsButton(RoundedButton):
+class SidebarButton(RoundedButton):
+    """Keep navigation labels and icons aligned on the fixed-pixel canvas."""
+    def __init__(self, parent, text, command):
+        super().__init__(parent, text, command)
+        self.button_height = 40
+        self.configure(height=self.button_height)
+        self.label_font = Font(self, font=('Segoe UI', -13, 'bold'))
+
+    def draw_navigation(self, draw, width, icon_fill, arrow_color):
+        y = self.button_height * 2
+        if icon_fill:
+            draw.rounded_rectangle((32, y - 56, 144, y + 56), radius=28, fill=icon_fill)
+        draw.line(((width - 20) * 4, y - 16, (width - 16) * 4, y,
+                   (width - 20) * 4, y + 16), fill=arrow_color, width=6, joint='curve')
+
+
+class EquipmentButton(SidebarButton):
+    def __init__(self, parent, command):
+        super().__init__(parent, 'Zarządzanie sprzętem', command)
+
+    def redraw(self, event=None):
+        self.delete('all')
+        width, height = max(self.min_width, self.winfo_width()), self.button_height
+        fill = '#4b3927' if self.hover else '#342f29'
+        focused = str(self.tk.call('focus')) == str(self)
+        picture = rounded_surface(width, height, self.cget('background'), fill,
+                                  EQUIPMENT_ACCENT if focused or self.hover else '#9e6a26')
+        draw = ImageDraw.Draw(picture)
+        # Monitor and phone on the left, external window arrow on the right.
+        y = height * 2
+        margin = (width - self.label_font.measure(self.text)) // 2
+        if margin >= 26:
+            left = min(11, margin - 22) * 4
+            draw.rounded_rectangle((left, y-28, left+60, y+14), radius=6, outline=EQUIPMENT_ACCENT, width=6)
+            draw.line((left+26, y+14, left+26, y+26), fill=EQUIPMENT_ACCENT, width=6)
+            draw.line((left+11, y+26, left+40, y+26), fill=EQUIPMENT_ACCENT, width=6)
+            draw.rounded_rectangle((left+42, y-10, left+70, y+30), radius=6, fill=fill, outline=EQUIPMENT_ACCENT, width=6)
+            x = (width - 17) * 4
+            draw.line((x-16, y+16, x+16, y-16), fill=EQUIPMENT_ACCENT, width=6)
+            draw.line((x-12, y-16, x+16, y-16, x+16, y+12), fill=EQUIPMENT_ACCENT, width=6)
+        self.picture = ImageTk.PhotoImage(picture.resize((width, height), Image.Resampling.LANCZOS), master=self)
+        self.create_image(0, 0, image=self.picture, anchor='nw')
+        self.create_text(width / 2, height / 2, text=self.text, fill='#fff3df', font=self.label_font)
+
+
+class ThreatenedIncidentsButton(SidebarButton):
     """Sidebar warning with a cancellable, smooth pulse on the Tk thread."""
     def __init__(self, parent):
         self.alert = False
@@ -433,9 +505,7 @@ class ThreatenedIncidentsButton(RoundedButton):
         self.queued = False
         self.pulse_timer = None
         self.pulse_started = 0
-        super().__init__(parent, text='Incydenty zagrożone', command=lambda: None, icon='warning')
-        self.button_height = 46
-        self.configure(height=self.button_height)
+        super().__init__(parent, text='Incydenty zagrożone', command=lambda: None)
         self.bind('<Destroy>', self._stop_pulse, add='+')
 
     def _stop_pulse(self, event=None):
@@ -472,16 +542,21 @@ class ThreatenedIncidentsButton(RoundedButton):
         from math import cos, pi
         from time import monotonic
         width, height = max(self.min_width, self.winfo_width()), self.button_height
-        color = '#484f5c' if self.hover else '#373c46'
+        color = '#333c48' if self.hover else '#292e36'
+        accent, border, icon_fill = '#b5c3d6', '#485363', '#353f4c'
         if self.healthy:
             color = '#2c493b' if self.hover else '#253a32'
+            accent, border, icon_fill = '#82d5ab', '#476b57', '#2c493b'
         if self.alert:
             blend = (1 - cos((monotonic() - self.pulse_started) * 2 * pi / 1.8)) / 2
             dark, bright = (67, 42, 50), (227, 57, 76)
             color = tuple(round(a + (b - a) * blend) for a, b in zip(dark, bright))
+            border = ACCENT if self.selected else '#95505c'
+        elif self.selected or self.hover or str(self.tk.call('focus')) == str(self):
+            border = accent
         self.delete('all')
         label = self.create_text(width / 2, height / 2, text=self.text,
-                                 fill='#b0d8bf' if self.healthy else TEXT, font=('Segoe UI', 10, 'bold'))
+                                 fill='#def5e8' if self.healthy else TEXT, font=self.label_font)
         bounds = self.bbox(label)
         self.move(label, width / 2 - (bounds[0] + bounds[2]) / 2, 0)
         bounds = self.bbox(label)
@@ -490,20 +565,19 @@ class ThreatenedIncidentsButton(RoundedButton):
         label_y = badge_y = height / 2
         if self.updating or self.queued:
             extra_width = 8 + UPDATING_BADGE_WIDTH
-            side_space = 34 if self.alert else 8
+            side_space = 34 if self.alert else 40
             if bounds[2] - bounds[0] + extra_width + 2 * side_space <= width:
                 self.move(label, -extra_width / 2, 0)
                 badge_left = bounds[2] - extra_width / 2 + 8
                 icon_positions = (icon_positions[0] - extra_width / 2, icon_positions[1] + extra_width / 2)
             else:
-                label_y, badge_y = 12, height - 12
+                label_y, badge_y = 10, height - 11
                 self.move(label, 0, label_y - height / 2)
                 badge_left = (width - UPDATING_BADGE_WIDTH) / 2
         picture = Image.new('RGB', (width * 4, height * 4), self.cget('background'))
         draw = ImageDraw.Draw(picture)
         draw.rounded_rectangle((0, 0, width * 4 - 1, height * 4 - 1), radius=32,
-                               fill=color, outline=ACCENT if self.selected else '#95505c' if self.alert else
-                               '#476b57' if self.healthy else color, width=8 if self.selected else 4)
+                               fill=color, outline=border, width=8 if self.alert and self.selected else 4)
         if self.alert:
             y = label_y - 8
             for x in icon_positions:
@@ -511,8 +585,16 @@ class ThreatenedIncidentsButton(RoundedButton):
                               ((x + 16) * 4, (y + 15) * 4)], fill='#ffe0a3')
                 draw.line(((x + 8) * 4, (y + 5) * 4, (x + 8) * 4, (y + 9) * 4), fill='#61232e', width=6)
                 draw.ellipse(((x + 7.2) * 4, (y + 11) * 4, (x + 8.8) * 4, (y + 12.6) * 4), fill='#61232e')
+        else:
+            # Keep the clock clear of the centered label in a narrow sidebar.
+            margin = self.bbox(label)[0]
+            if margin >= 26:
+                self.draw_navigation(draw, width, icon_fill if margin >= 40 else None, accent)
+                x, y = min(22, margin - 12) * 4, height * 2
+                draw.ellipse((x-30, y-30, x+30, y+30), outline=accent, width=6)
+                draw.line((x, y-17, x, y, x+13, y+8), fill=accent, width=6, joint='curve')
         if self.updating or self.queued:
-            draw_updating_badge(self, draw, badge_left, badge_y, self.updating)
+            draw_updating_badge(self, draw, badge_left, badge_y, self.updating, stacked=badge_y != label_y)
         self.picture = ImageTk.PhotoImage(picture.resize((width, height), Image.Resampling.LANCZOS), master=self)
         background = self.create_image(0, 0, image=self.picture, anchor='nw')
         self.tag_lower(background)
@@ -577,18 +659,14 @@ class AnimatedMetricTile(tk.Frame):
             self.timer = None
 
 
-class DashboardButton(RoundedButton):
+class DashboardButton(SidebarButton):
     """Sidebar dashboard navigation with a monitoring-style activity badge."""
     def __init__(self, parent):
         self.updating = False
         self.queued = False
         self.selected = False
         super().__init__(parent, text="DASHBOARD", command=lambda: None)
-        from tkinter.font import Font
-        self.label_font = Font(self, font=("Segoe UI", 10, "bold"))
         self.label_width = self.label_font.measure(self.text)
-        self.button_height = 60
-        self.configure(height=self.button_height)
 
     def redraw(self, event=None):
         self.delete("all")
@@ -600,19 +678,20 @@ class DashboardButton(RoundedButton):
                                     ("#333C48" if self.hover else "#292E36"),
                                outline="#8DB7E8" if self.selected else
                                        ("#606875" if str(self.tk.call('focus')) == str(self) else "#414B58"), width=4)
-        draw.rounded_rectangle((12 * 4, 14 * 4, 44 * 4, 46 * 4), radius=28, fill="#2D3D50")
-        for left, top, right, bottom in ((21, 23, 27, 29), (30, 23, 36, 26),
-                                         (21, 32, 27, 37), (30, 29, 36, 37)):
-            draw.rounded_rectangle((left * 4, top * 4, right * 4, bottom * 4),
-                                   radius=3, outline="#8DB7E8", width=5)
-        draw.line(((width - 20) * 4, 26 * 4, (width - 16) * 4, 30 * 4,
-                   (width - 20) * 4, 34 * 4), fill="#A9BDDA", width=6, joint="curve")
+        center = height // 2
+        busy = self.updating or self.queued
+        gap = 8
+        group_width = self.label_width + gap + UPDATING_BADGE_WIDTH
+        if not busy or width >= group_width + 80:
+            self.draw_navigation(draw, width, '#2D3D50', '#A9BDDA')
+            for left, top, right, bottom in ((15, -7, 21, -1), (24, -7, 30, -4),
+                                             (15, 2, 21, 7), (24, -1, 30, 7)):
+                draw.rounded_rectangle((left * 4, (center + top) * 4, right * 4, (center + bottom) * 4),
+                                       radius=3, outline="#8DB7E8", width=5)
         label_x = width / 2
         badge_y = height / 2
-        if self.updating or self.queued:
-            gap = 8
-            group_width = self.label_width + gap + UPDATING_BADGE_WIDTH
-            left = max(48, (width - group_width) / 2)
+        if busy:
+            left = (width - group_width) / 2
             label_x = left + self.label_width / 2
             badge_left = left + self.label_width + gap
             draw_updating_badge(self, draw, badge_left, badge_y, self.updating)
@@ -899,6 +978,19 @@ class FilterList(tk.Canvas):
 
 def confirm_dialog(parent, title, message, *, confirm_text="Tak, wyczyść", cancel_text="Anuluj"):
     """Application-styled modal confirmation, with cancellation as the default."""
+    result = False
+
+    def finished(value):
+        nonlocal result
+        result = value
+
+    dialog = open_confirmation(parent, title, message, finished, confirm_text=confirm_text,
+                               cancel_text=cancel_text, modal=True)
+    parent.wait_window(dialog)
+    return result
+
+
+def open_confirmation(parent, title, message, on_decision, *, confirm_text, cancel_text="Anuluj", modal=False):
     from neto_incident_monitor.theme import BG, MUTED, TEXT
     dialog = tk.Toplevel(parent)
     dialog.title(title)
@@ -914,12 +1006,9 @@ def confirm_dialog(parent, title, message, *, confirm_text="Tak, wyczyść", can
              font=("Segoe UI", 10), wraplength=430, justify="left").pack(anchor="w")
     actions = tk.Frame(content, background=BG)
     actions.pack(fill="x", pady=(22, 0))
-    result = False
-
     def finish(value=False):
-        nonlocal result
-        result = value
         dialog.destroy()
+        on_decision(value)
 
     RoundedButton(actions, text=confirm_text, command=lambda: finish(True),
                   primary=True, background=BG).pack(side="right")
@@ -935,10 +1024,10 @@ def confirm_dialog(parent, title, message, *, confirm_text="Tak, wyczyść", can
         x = (dialog.winfo_screenwidth() - dialog.winfo_reqwidth()) // 2
         y = (dialog.winfo_screenheight() - dialog.winfo_reqheight()) // 2
     dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
-    dialog.grab_set()
+    if modal:
+        dialog.grab_set()
     cancel.focus_set()
-    parent.wait_window(dialog)
-    return result
+    return dialog
 
 
 class TabTooltip:
@@ -952,15 +1041,20 @@ class TabTooltip:
         notebook.bind("<Destroy>", self.hide, add="+")
 
     def motion(self, event):
-        try:
-            hovered = self.widget.index(f"@{event.x},{event.y}") == self.index
-        except tk.TclError:
-            hovered = False
-        if not hovered:
+        if not self.is_hovered(event):
             self.hide()
         elif self.timer is None and self.tip is None:
-            self.position = (event.x_root + 12, event.y_root + 24)
-            self.timer = self.root.after(450, self.show)
+            self.schedule(event)
+
+    def is_hovered(self, event):
+        try:
+            return self.widget.index(f"@{event.x},{event.y}") == self.index
+        except tk.TclError:
+            return False
+
+    def schedule(self, event):
+        self.position = (event.x_root + 12, event.y_root + 24)
+        self.timer = self.root.after(450, self.show)
 
     def show(self):
         self.timer = None
@@ -984,7 +1078,8 @@ class TabTooltip:
             self.timer = None
         if self.tip is not None:
             tip, self.tip = self.tip, None
-            tip.destroy()
+            if tip.winfo_exists():
+                tip.destroy()
 
 
 class StatusTooltip(TabTooltip):
@@ -996,8 +1091,7 @@ class StatusTooltip(TabTooltip):
         if self.widget.status_text == self.widget.display_text:
             self.hide()
         elif self.timer is None and self.tip is None:
-            self.position = (event.x_root + 12, event.y_root + 24)
-            self.timer = self.root.after(450, self.show)
+            self.schedule(event)
 
 
 class FilterControlTooltip(TabTooltip):
@@ -1025,8 +1119,29 @@ class FilterControlTooltip(TabTooltip):
         elif target != self.target or (self.timer is None and self.tip is None):
             self.hide()
             self.target, self.text = target, text
-            self.position = (event.x_root + 12, event.y_root + 24)
-            self.timer = self.root.after(450, self.show)
+            self.schedule(event)
+
+
+class TreeHeadingTooltip(TabTooltip):
+    """Show descriptions for selected Treeview headings after a hover delay."""
+
+    def __init__(self, widget, descriptions):
+        super().__init__(widget, None, None)
+        self.descriptions = descriptions
+        widget.bind('<MouseWheel>', self.hide, add='+')
+        widget.bind('<Configure>', self.hide, add='+')
+
+    def motion(self, event):
+        text = None
+        if self.widget.identify_region(event.x, event.y) == 'heading':
+            identifier = self.widget.identify_column(event.x)
+            if identifier:
+                text = self.descriptions.get(self.widget.column(identifier, 'id'))
+        if text != self.text:
+            self.hide()
+            self.text = text
+        if text and self.timer is None and self.tip is None:
+            self.schedule(event)
 
 
 class ColumnWarning(tk.Canvas):

@@ -17,6 +17,7 @@ seed.write_bytes(payload)
 validate_playwright(manifest['browsers'])
 cache = Path(os.environ['PLAYWRIGHT_BROWSERS_PATH'])
 assets = (Path("assets/netology-icon.ico"), Path("assets/netology-icon.png"),
+          Path("assets/sod-filter.png"), Path("assets/sod-excel.png"),
           Path("assets/netology-logo.png"), Path("assets/neto-browser-theme/manifest.json"),
           *(Path("icons") / f"icons8-{channel}-48.png" for channel in ("windows", "google-chat", "teams")))
 browser_data = [(str(root / path), path.parent.as_posix()) for path in assets]

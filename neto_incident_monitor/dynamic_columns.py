@@ -7,6 +7,7 @@ from tkinter import ttk
 from neto_incident_monitor.columns import FIELDS, DEFAULT, LOCAL_FIELDS, age_minutes
 from neto_incident_monitor.login_diagnostics import LoginDiagnostics
 from neto_incident_monitor.theme import BG, MUTED
+from neto_incident_monitor.tree_column_drag import move_visible_column
 from neto_incident_monitor.widgets import RoundedButton, PriorityDots
 from neto_incident_monitor import themed_dialogs as messagebox
 from neto_incident_monitor.service_now_urls import effective_list_url
@@ -137,8 +138,7 @@ class DynamicColumns:
                 table.default_order = ()
                 if table.sort_column not in table['columns']:
                     table.sort_column = None
-                table.column_drag = None
-                self.hide_column_drop_marker(table)
+                table.heading_drag.reset()
             table.heading_titles = titles
             for key, _, width in definitions:
                 table.heading(key, text=titles[key], anchor='w', command=lambda column=key, t=table: self.toggle_sort(t, column))
@@ -185,7 +185,9 @@ class DynamicColumns:
         for table in (self.current_table, self.table):
             visible = [k for k in self.column_order(table)
                        if k in self.visible_columns and k in self.applicable_columns()]
-            table.configure(displaycolumns=visible)
+            if tuple(visible) != table['displaycolumns']:
+                table.heading_drag.cancel()
+                table.configure(displaycolumns=visible)
             if table.sort_column and table.sort_column not in visible:
                 table.sort_column = None
                 if self.large_tables():
@@ -199,16 +201,11 @@ class DynamicColumns:
 
     def reorder_column(self, table, source, target):
         profile = self.column_profile()
-        visible = list(table['displaycolumns'])
+        visible = table['displaycolumns']
         if not profile or source not in visible or target not in visible or source == target:
             return
-        original = list(visible)
-        position = visible.index(target)
-        visible.remove(source)
-        visible.insert(position, source)
-        iterator = iter(visible)
         profiles = copy.deepcopy(self.column_profiles)
-        profiles[self.selected_filter_url()]['order'] = [next(iterator) if k in original else k for k in profile['order']]
+        profiles[self.selected_filter_url()]['order'] = list(move_visible_column(profile['order'], visible, source, target))
         try:
             self.save_column_profiles(profiles)
         except (OSError, ValueError):
@@ -233,10 +230,7 @@ class DynamicColumns:
         if column is None:
             return 'break'
         self.cancel_column_fit(table)
-        table.column_drag = None
-        table.column_resizing = False
-        self.hide_column_drop_marker(table)
-        table.configure(cursor='')
+        table.heading_drag.reset()
         url = self.selected_filter_url()
         display = tuple(table['displaycolumns'])
         original_width = table.column(column, 'width')

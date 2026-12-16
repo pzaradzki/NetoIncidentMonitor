@@ -675,12 +675,15 @@ class ViewStatusTests(unittest.TestCase):
         self.assertEqual(app.filter_condition_message(error), generic)
         variable = 'a' * 32
         error.table, error.field = 'sc_task', 'variables.' + variable
-        self.assertEqual(app.filter_condition_message(error), generic)
+        self.assertEqual(app.filter_condition_message(error), 'Sprawdź wartość warunku dla zmiennej katalogowej w ServiceNow.')
         column = dict(field=error.field, key='sn:' + error.field, label=variable.upper())
         session.layouts.save(account, 'sc_task', 'named', [column])
-        self.assertEqual(app.filter_condition_message(error), generic)
+        self.assertEqual(app.filter_condition_message(error), 'Sprawdź wartość warunku dla zmiennej katalogowej w ServiceNow.')
         session.layouts.save(account, 'sc_task', 'named', [dict(column, label='Termin odbioru')])
         self.assertIn('„Termin odbioru”', app.filter_condition_message(error))
+        error.reason = 'filter_condition_operator'
+        self.assertEqual(app.filter_condition_message(error),
+                         'Operator dla zmiennej katalogowej „Termin odbioru” jest poza zakresem obsługi aplikacji.')
 
     def test_notice_actions_share_the_header_controls_and_follow_filter_selection(self):
         app = self.app

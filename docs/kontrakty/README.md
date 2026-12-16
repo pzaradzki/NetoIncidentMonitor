@@ -7,5 +7,6 @@ Zachowanie bieżących źródeł i znane ograniczenia.
 - [Import Ulubionych](kontrakt-importu-ulubionych.md) — API nawigatora, kompletność drzewa, podgląd i zatwierdzenie.
 - [Kolejka odczytów i trwałość](kolejka-i-trwalosc.md) — uruchamianie, anulowanie, budżety, zapis wyników, schemat SQLite i alerty.
 - [Logowanie i diagnostyka](diagnostyka-logowania.md) — sesja, własność formularza, ukrywanie, odzyskiwanie i bezpieczne logi.
+- [Zarządzanie sprzętem](zarzadzanie-sprzetem.md) — liczniki kafelków, terminy leasingu, filtry i zapis lokalny.
 
 Mapa kodu: [architektura](../architektura.md). Uzasadnienia: [decyzje](../decyzje/README.md). Wyniki oraz granice testów: [weryfikacja](../weryfikacja/README.md).

@@ -177,7 +177,7 @@ def field_metadata(page, stop, diagnostics, table):
 def catalog_variable_metadata(page, stop, diagnostics, identifier):
     if not re.fullmatch(r'[0-9a-f]{32}', identifier):
         raise DashboardReadError('filter_condition_value', retryable=False)
-    params = {'sysparm_fields': 'sys_id,type,cat_item,variable_set,active',
+    params = {'sysparm_fields': 'sys_id,type,cat_item,variable_set,active,reference',
               'sysparm_exclude_reference_link': 'true', 'sysparm_display_value': 'false'}
     return _request(page, stop, diagnostics, 'filter_variable', '/api/now/table/item_option_new/' + identifier,
                     params, missing='filter_variable_missing')['result']

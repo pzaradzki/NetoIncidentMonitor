@@ -20,6 +20,8 @@ ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).r
 FROZEN = getattr(sys, "frozen", False)
 LOCAL_DATA = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
 DATA = packaged_data(LOCAL_DATA) if FROZEN else ROOT / "data"
+EQUIPMENT_DB_NAME = 'equipment.sqlite3'
+EQUIPMENT_GUIDE_SUFFIX = '.skip-sod-guide'
 LOG_DIR = DATA if FROZEN else source_log_dir(LOCAL_DATA, ROOT)
 
 if FROZEN:

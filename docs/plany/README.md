@@ -11,6 +11,10 @@ Ostatnia odnotowana paczka eksperymentalna to 1.12.0-experimental.5, a ostatnie 
 
 | Plan | Wynik / dowody |
 | --- | --- |
+| [Trwały import sprzętu i podsumowanie zmian](zakonczone/trwaly-import-sprzetu-i-podsumowanie-zmian.md) | Zapis po potwierdzeniu, porównanie po ID SOD i odtworzenie zestawu po restarcie. Sprawdzono rzeczywisty eksport 58 023 rekordów. Regresja Windows zaliczyła 632 testy, dwa pominięto. |
+| [Rozszerzenie walidacji zmiennych katalogowych](zakonczone/rozszerzenie-walidacji-zmiennych-katalogowych.md) | Potwierdzono równość dla odwołań na SCTASK i RITM. Filtr SCTASK zwrócił trzy zgodne zgłoszenia na ADEO. Regresja Windows zaliczyła 623 testy, dwa pominięto. |
+| [Sortowanie i filtrowanie tabeli sprzętu](zakonczone/sortowanie-i-filtrowanie-tabeli-sprzetu.md) | Wdrożono menu nagłówków, wybór kategorii i zakresów dat oraz sortowanie przed paginacją. Pełna regresja zaliczyła 620 testów, dwa pominięto. Końcowa regresja zakresowa zaliczyła 31 testów. |
+| [Zarządzanie sprzętem. Pierwszy widok](zakonczone/zarzadzanie-sprzetem-pierwszy-widok.md) | Wdrożono niezależny panel z importem Excela, filtrem sklepu, ośmioma kafelkami i tabelą. Import 58 023 pozycji zweryfikowano na Windows. Regresja zaliczyła 612 testów, dwa pominięto. |
 | [Wydanie 1.13.5](zakonczone/wydanie-1.13.5.md) | Opublikowano najnowsze stabilne wydanie. 605 zaliczonych testów, dwa pominięcia, cztery próby uruchomienia offline i zgodność ZIP-a pobranego z GitHuba. |
 | [Sprawdzanie aktualizacji przy starcie](zakonczone/sprawdzanie-aktualizacji-przy-starcie.md) | Wdrożono domyślnie włączony przełącznik i wspólny odczyt z ręcznym przyciskiem. Potwierdzono monit przy ukrytym oknie. Regresja Windows zaliczyła 604 testy, dwa pominięto. |
 | [Wydanie 1.13.4](zakonczone/wydanie-1.13.4.md) | Opublikowano najnowsze stabilne wydanie. 596 zaliczonych testów, 2 pominięcia, cztery próby uruchomienia offline i zgodność ZIP-a pobranego z GitHuba. |

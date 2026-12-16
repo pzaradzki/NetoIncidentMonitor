@@ -6,6 +6,7 @@ Stan bieżących źródeł opisuje [architektura](architektura.md). Status pacze
 | --- | --- |
 | Zmiana kodu: najpierw stan systemu | [Architektura](architektura.md) → właściwa [decyzja](decyzje/README.md) → [plan i pozostałe prace](plany/README.md) |
 | Dokładne zasady działania | [Kontrakty](kontrakty/README.md) odczytów, kolejki, trwałości, logowania i diagnostyki |
+| Liczniki i filtry sprzętu | [Zarządzanie sprzętem](kontrakty/zarzadzanie-sprzetem.md) |
 | Migracja odczytów ServiceNow | [REST API w zalogowanej sesji Chromium](servicenow-api-sesja-przegladarki.md) |
 | Co rzeczywiście sprawdzono | [Raporty weryfikacji](weryfikacja/README.md) |
 | Skąd wzięły się rozwiązania | [Analizy i eksperymenty](archiwum/analizy/README.md) w archiwum oraz [rozpoznanie SMTP](analizy/README.md) |

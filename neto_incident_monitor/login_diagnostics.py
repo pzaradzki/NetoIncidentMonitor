@@ -143,6 +143,25 @@ TEXT_FIELDS['interval_stage'] = {'rejected', 'saving', 'error', 'saved', 'applie
 TEXT_FIELDS['schedule_kind'] = {'inc', 'task', 'dashboard', 'threatened'}
 TEXT_FIELDS['schedule_trigger'] = {'periodic', 'manual', 'full'}
 EVENTS.add('startup_validation')
+EVENTS.update({'equipment_import', 'equipment_export', 'equipment_table', 'equipment_edit', 'equipment_type_filter'})
+TEXT_FIELDS['source'].add('equipment')
+TEXT_FIELDS['equipment_stage'] = {'restore', 'prepare', 'rows', 'index', 'compare', 'confirmation', 'write', 'apply',
+                                  'guide', 'guide_image', 'guide_preference', 'sod_report',
+                                  'location', 'comment', 'exclusions', 'store_pin', 'columns', 'export_dialog', 'export'}
+TEXT_FIELDS['equipment_error'] = {'header', 'ambiguous_sheet', 'cell', 'record', 'duplicate_device', 'size', 'access',
+                                  'format', 'comparison', 'database_busy', 'database_read', 'database_write',
+                                  'record_missing', 'unexpected', 'export_access', 'export_write', 'export_size',
+                                  'export_extension'}
+TEXT_FIELDS['outcome'].update({'confirmed', 'conflict'})
+TEXT_FIELDS['equipment_table_action'] = {'sort_ascending', 'sort_descending', 'clear_sort', 'apply_filter', 'clear_filter',
+                                        'select_columns', 'reorder_columns', 'copy_cell', 'apply_search', 'clear_search'}
+TEXT_FIELDS['equipment_column_kind'] = {'status', 'category', 'serial', 'date', 'comment', 'number'}
+NUMERIC_FIELDS.update({'invalid_lease_dates', 'missing_lease_end_rows',
+                       'equipment_detailed_category_available', 'equipment_sod_serial_available',
+                       'equipment_extra_columns_available',
+                       'equipment_previous_rows', 'equipment_added', 'equipment_removed', 'equipment_updated',
+                       'equipment_include_devices', 'equipment_include_phones', 'equipment_exclusion_count',
+                       'equipment_store_pinned', 'equipment_visible_column_count'})
 EVENTS.add('release_check')
 TEXT_FIELDS['source'].add('release_check')
 TEXT_FIELDS['release_trigger'] = {'startup', 'manual'}
@@ -168,7 +187,9 @@ TEXT_FIELDS['read_reason'].update({'filter_short_link', 'filter_query_scope', 'f
 TEXT_FIELDS['read_reason'].update({'filter_condition_operator', 'filter_condition_value', 'filter_context_unsupported', 'filter_variable_missing',
                                    'filter_variable_access', 'filter_variable_metadata', 'filter_variable_context'})
 TEXT_FIELDS['condition_kind'] = {'field_schema', 'catalog_variable', 'catalog_membership'}
-EVENTS.add('filter_condition_metadata')
+EVENTS.update({'filter_condition_metadata', 'filter_catalog_condition'})
+TEXT_FIELDS['catalog_operator'] = {'=', 'ISEMPTY', 'ISNOTEMPTY', 'RELATIVELT', 'other'}
+TEXT_FIELDS['catalog_type'] = {'text', 'reference', 'date', 'other', 'unknown'}
 TEXT_FIELDS['queue_scope'].update({'filter_layout', 'default_layouts', 'dashboard_scope'})
 TEXT_FIELDS['operation'].update({'scope_open', 'scope_location', 'scope_assigned', 'scope_p1', 'scope_query', 'scope_save'})
 TEXT_FIELDS['read_reason'].update({'dashboard_scope_query', 'dashboard_scope_save', 'dashboard_scope_filter',

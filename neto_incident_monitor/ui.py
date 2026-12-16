@@ -4,7 +4,7 @@ from tkinter import ttk
 from neto_incident_monitor.widgets import Toggle, RoundedButton, DashboardButton, FilterList, TabTooltip, update_grid_scrollbar
 from PIL import Image, ImageDraw, ImageTk
 
-from neto_incident_monitor.theme import BG, SURFACE, TEXT, MUTED, ACCENT, VIEW_TITLE_FONT
+from neto_incident_monitor.theme import BG, SURFACE, TEXT, MUTED, ACCENT, EQUIPMENT_ACCENT, VIEW_TITLE_FONT
 from neto_incident_monitor.settings_ui import SETTINGS_WINDOW_SIZE, build_settings
 
 
@@ -40,11 +40,19 @@ def build_ui(app, settings):
     style.configure("Primary.TButton", background=ACCENT, foreground=TEXT)
     style.map("Primary.TButton", background=[("disabled", "#493039"), ("active", "#f04b59")],
               foreground=[("disabled", "#9b737c"), ("!disabled", TEXT)])
-    style.configure("TEntry", padding=6, fieldbackground=SURFACE, foreground=TEXT,
-                    insertcolor=TEXT, bordercolor="#484e58", lightcolor=SURFACE, darkcolor=SURFACE)
-    style.map("TEntry", bordercolor=[("focus", "#929dab")],
-              lightcolor=[("focus", "#929dab")], darkcolor=[("focus", "#929dab")],
-              fieldbackground=[("disabled", "#292c33")], foreground=[("disabled", "#747b88")])
+    input_colors = dict(fieldbackground=SURFACE, foreground=TEXT, insertcolor=TEXT,
+                        bordercolor="#484e58", lightcolor=SURFACE, darkcolor=SURFACE)
+    input_states = dict(bordercolor=[("focus", "#929dab")], lightcolor=[("focus", "#929dab")],
+                        darkcolor=[("focus", "#929dab")], fieldbackground=[("disabled", "#292c33")],
+                        foreground=[("disabled", "#747b88")])
+    style.configure("TEntry", padding=6, **input_colors)
+    style.map("TEntry", **input_states)
+    style.configure("Equipment.TSpinbox", padding=(7, 5), background="#373c46", arrowcolor=MUTED,
+                    arrowsize=11, **input_colors)
+    style.map("Equipment.TSpinbox", background=[("active", "#424751")], **input_states)
+    style.configure("Equipment.TRadiobutton", padding=(0, 4), indicatorsize=14, indicatormargin=(0, 0, 7, 0),
+                    indicatorbackground=SURFACE, indicatorforeground=EQUIPMENT_ACCENT,
+                    upperbordercolor="#737c8b", lowerbordercolor="#737c8b", focuscolor=MUTED)
     style.configure('TCombobox', padding=(10, 7), fieldbackground=SURFACE,
                     background='#373c46', foreground=TEXT, arrowcolor=MUTED,
                     bordercolor='#484e58', lightcolor=SURFACE, darkcolor=SURFACE,
@@ -127,7 +135,8 @@ def build_ui(app, settings):
     logo = Image.open(ROOT / "assets" / "netology-logo.png")
     logo = logo.resize((155, 32), Image.Resampling.LANCZOS)
     root.brand_logo = ImageTk.PhotoImage(logo, master=root)
-    ttk.Label(header, image=root.brand_logo).pack(side="left", anchor="n", pady=(10, 0), padx=(0, 24))
+    brand = ttk.Label(header, image=root.brand_logo)
+    brand.pack(side="left", anchor="n", pady=(10, 0), padx=(0, 24))
     title = ttk.Frame(header)
     title.pack(side="left", fill='x', expand=True, padx=(0, 20))
     title_row = ttk.Frame(title)
@@ -141,7 +150,7 @@ def build_ui(app, settings):
     app.activity_pill.pack(side='left', anchor='center')
     app.activity_pill.set_status('Monitoring zatrzymany')
     app.controls = ttk.Frame(header)
-    app.controls.pack(side="right")
+    app.controls.pack(side="right", before=title)
     app.start_button = RoundedButton(app.controls, text="Uruchom monitoring", icon="play", command=app.start,
                                      primary=True, background=BG)
     app.start_button.pack(side="left", padx=4)
@@ -164,6 +173,17 @@ def build_ui(app, settings):
     RoundedButton(app.controls, text="Ustawienia", icon="gear", command=show_settings,
                   background=BG).pack(side="left", padx=(4, 0))
 
+    def fit_header(event):
+        required = (48 + brand.winfo_reqwidth() + 24 + title.winfo_reqwidth() + 20
+                    + app.activity_pill.winfo_reqwidth() + app.controls.winfo_reqwidth())
+        if event.width < required:
+            if app.controls.pack_info()['side'] != 'bottom':
+                app.controls.pack_configure(side='bottom', before=brand, anchor='e', pady=(8, 0))
+        elif app.controls.pack_info()['side'] != 'right':
+            app.controls.pack_configure(side='right', before=title, anchor='center', pady=0)
+
+    header.bind('<Configure>', fit_header)
+
     body = ttk.Frame(root, padding=(24, 0))
     body.pack(fill="both", expand=True)
     body.columnconfigure(2, weight=1)
@@ -180,7 +200,7 @@ def build_ui(app, settings):
     canvas.configure(yscrollcommand=scroll.set)
     sidebar = ttk.Frame(canvas, style="White.TFrame", padding=16)
     sidebar_window = canvas.create_window((0, 0), window=sidebar, anchor="nw", width=DEFAULT_SIDEBAR_WIDTH)
-    sidebar.rowconfigure(3, weight=1)
+    sidebar.rowconfigure(4, weight=1)
     sidebar.columnconfigure(0, weight=1)
 
     def resize_sidebar(_=None):
@@ -197,17 +217,19 @@ def build_ui(app, settings):
     canvas.bind("<Configure>", resize_sidebar)
     app.dashboard_button = DashboardButton(sidebar)
     app.dashboard_button.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-    from neto_incident_monitor.widgets import ThreatenedIncidentsButton
+    from neto_incident_monitor.widgets import EquipmentButton, ThreatenedIncidentsButton
     app.threatened_incidents_button = ThreatenedIncidentsButton(sidebar)
-    app.threatened_incidents_button.grid(row=1, column=0, sticky="ew", pady=(0, 20))
+    app.threatened_incidents_button.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+    app.equipment_button = EquipmentButton(sidebar, app.show_equipment)
+    app.equipment_button.grid(row=2, column=0, sticky="ew", pady=(0, 14))
     list_header = ttk.Frame(sidebar, style="White.TFrame")
-    list_header.grid(row=2, column=0, sticky="ew", pady=(2, 12))
+    list_header.grid(row=3, column=0, sticky="ew", pady=(2, 12))
     ttk.Label(list_header, text="Monitorowane filtry", style="SidebarTitle.TLabel").pack(side="left")
     app.filter_count = tk.StringVar(value="0")
     tk.Label(list_header, textvariable=app.filter_count, bg="#392930", fg=ACCENT,
              font=("Segoe UI", 9, "bold"), padx=7, pady=2).pack(side="right")
     lists = ttk.Frame(sidebar, style="White.TFrame")
-    lists.grid(row=3, column=0, sticky="nsew")
+    lists.grid(row=4, column=0, sticky="nsew")
     lists.rowconfigure(1, weight=1)
     lists.columnconfigure(0, weight=1)
     app.filter_table = FilterList(lists)
@@ -218,7 +240,7 @@ def build_ui(app, settings):
 
     app.filter_table.configure(yscrollcommand=lambda first, last: update_grid_scrollbar(filter_scroll, first, last))
     filter_actions = ttk.Frame(sidebar, style="White.TFrame")
-    filter_actions.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+    filter_actions.grid(row=5, column=0, sticky="ew", pady=(10, 0))
     filter_actions.columnconfigure(0, weight=1)
     filter_actions.columnconfigure(1, weight=1)
     app.filter_buttons = []

@@ -30,6 +30,28 @@ Krótkie uzasadnienia rozwiązań wpływających na wiele funkcji. Dokumentują 
 
 ## Format i utrzymanie
 
+[062 — Skanery w filtrze Urządzenia](062-skanery-w-filtrze-urzadzenia.md) opisuje podział między dwa przełączniki.
+
+[061 — Podział kategorii Smartphone na telefony i skanery](061-telefony-i-skanery.md) opisuje sprawdzanie IMEI w polach SN i wcześniejszy układ przełączników.
+
+[060 — Eksport widoku sprzętu w formacie SOD](060-eksport-widoku-sprzetu.md) opisuje zakres wyników i zapis arkusza.
+
+[059 — Kolejność kolumn tabeli sprzętu](059-kolejnosc-kolumn-sprzetu.md) opisuje wspólny gest przeciągania i zapis układu sprzętu.
+
+[058 — Widoczne kolumny tabeli sprzętu](058-kolumny-tabeli-sprzetu.md) opisuje domyślny układ i zapis wyboru kolumn.
+
+[057 — Przypięte lokalizacje sprzętu](057-przypiete-lokalizacje-sprzetu.md) opisuje kolejność listy i trwały zapis przypięć.
+
+[056 — Trwałe wykluczenia kategorii sprzętu](056-wykluczone-kategorie-sprzetu.md) opisuje zakres filtra, zapis wyboru i jego zachowanie przy imporcie.
+
+[055 — Komentarze i zapamiętywanie lokalizacji sprzętu](055-komentarze-i-lokalizacja-sprzetu.md) opisuje dane użytkownika przechowywane obok importu Excel.
+
+[054 — Trwały zapis zestawu sprzętu](054-trwaly-zapis-sprzetu.md) opisuje zastępowanie całego zestawu po potwierdzeniu, porównanie po ID SOD i ochronę transakcji rewizją.
+
+[053 — Reguły typów i operatorów zmiennych katalogowych](053-reguly-zmiennych-katalogowych.md) opisuje warunki rozszerzania walidacji i równość dla zmiennych odwołania na SCTASK i RITM.
+
+[052 — Izolacja modułu Zarządzanie sprzętem](052-izolacja-modulu-sprzetowego.md) opisuje granicę względem monitoringu. Zasady trwałości podaje decyzja 054.
+
 [051 — Cichy wynik sprawdzenia przy starcie](051-cichy-wynik-sprawdzenia-przy-starcie.md) opisuje prezentację wyniku o aktualnej wersji po ręcznym sprawdzeniu.
 
 [050 — Sprawdzanie aktualizacji przy starcie](050-aktualizacje-przy-starcie.md) opisuje wspólne sprawdzenie z przyciskiem i widoczność monitu przy ukrytym oknie.

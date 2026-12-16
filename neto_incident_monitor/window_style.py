@@ -202,12 +202,31 @@ class MainWindowPresentation:
                 or not api.IsWindowVisible(self._raised))
 
 
-def move_popup(window, x, y):
-    """Use signed desktop coordinates, including monitors left of the primary."""
+def move_popup(window, x, y, *, center=False):
+    """Keep the popup in the work area of the monitor at the requested position."""
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('monitor', wintypes.RECT),
+                    ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+
     user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    user32.MonitorFromPoint.restype = wintypes.HMONITOR
+    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MonitorInfo)]
+    user32.GetMonitorInfoW.restype = wintypes.BOOL
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
     hwnd = _frame_handle(user32, window)
+    monitor = user32.MonitorFromPoint(wintypes.POINT(x, y), 2)  # MONITOR_DEFAULTTONEAREST
+    info = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
+    if monitor and user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+        if center:
+            frame = wintypes.RECT()
+            user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            user32.GetWindowRect(hwnd, ctypes.byref(frame))
+            x = (info.work.left + info.work.right - (frame.right - frame.left)) // 2
+            y = (info.work.top + info.work.bottom - (frame.bottom - frame.top)) // 2
+        x = max(info.work.left, min(x, info.work.right - window.winfo_width()))
+        y = max(info.work.top, min(y, info.work.bottom - window.winfo_height()))
     user32.SetWindowPos(hwnd, None, x, y, 0, 0, 0x0015)  # NOSIZE | NOZORDER | NOACTIVATE
 
 
