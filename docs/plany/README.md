@@ -1,6 +1,6 @@
 # Plany i pozostałe prace
 
-Ostatnia odnotowana paczka eksperymentalna to 1.12.0-experimental.5, a ostatnie odnotowane wydanie publiczne to [1.13.5](../wersje/v1.13.5.md). [Indeks wersji](../wersje/README.md)
+Ostatnia odnotowana paczka eksperymentalna to 1.12.0-experimental.5, a ostatnie odnotowane wydanie publiczne to [1.13.9](../wersje/v1.13.9.md). [Indeks wersji](../wersje/README.md)
 
 ## Pozostałe tematy
 
@@ -11,6 +11,7 @@ Ostatnia odnotowana paczka eksperymentalna to 1.12.0-experimental.5, a ostatnie 
 
 | Plan | Wynik / dowody |
 | --- | --- |
+| [Wydanie 1.13.9](zakonczone/wydanie-1.13.9.md) | Opublikowano moduł zarządzania sprzętem i rozszerzenie filtrów katalogowych. Przeszło 665 testów i cztery próby EXE offline. |
 | [Trwały import sprzętu i podsumowanie zmian](zakonczone/trwaly-import-sprzetu-i-podsumowanie-zmian.md) | Zapis po potwierdzeniu, porównanie po ID SOD i odtworzenie zestawu po restarcie. Sprawdzono rzeczywisty eksport 58 023 rekordów. Regresja Windows zaliczyła 632 testy, dwa pominięto. |
 | [Rozszerzenie walidacji zmiennych katalogowych](zakonczone/rozszerzenie-walidacji-zmiennych-katalogowych.md) | Potwierdzono równość dla odwołań na SCTASK i RITM. Filtr SCTASK zwrócił trzy zgodne zgłoszenia na ADEO. Regresja Windows zaliczyła 623 testy, dwa pominięto. |
 | [Sortowanie i filtrowanie tabeli sprzętu](zakonczone/sortowanie-i-filtrowanie-tabeli-sprzetu.md) | Wdrożono menu nagłówków, wybór kategorii i zakresów dat oraz sortowanie przed paginacją. Pełna regresja zaliczyła 620 testów, dwa pominięto. Końcowa regresja zakresowa zaliczyła 31 testów. |

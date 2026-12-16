@@ -1,5 +1,6 @@
 # Opisy wersji
 
+- [1.13.9](v1.13.9.md) — stabilne wydanie z modułem sprzętu, instrukcją SOD i obsługą zmiennych katalogowych w filtrach ServiceNow.
 - [1.13.8](v1.13.8.md) — lokalna paczka z podpowiedziami na kafelkach i poprawkami układu modułu sprzętu.
 - [1.13.7](v1.13.7.md) — lokalna paczka z trwałym zapisem sprzętu, wyszukiwaniem, eksportem XLSX i poprawkami interfejsu.
 - [1.13.6](v1.13.6.md) — lokalna paczka z zarządzaniem sprzętem i rozszerzoną walidacją zmiennych katalogowych.
