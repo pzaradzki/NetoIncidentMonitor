@@ -1,5 +1,6 @@
 # Opisy wersji
 
+- [1.13.12](v1.13.12.md) — wspólny widok wszystkich lokalizacji, lokalizacja na początku tabeli i zmiany przycisków sprzętu.
 - [1.13.11](v1.13.11.md) — pobieranie raportu z SOD, automatyczne logowanie ADEO i odświeżone okno zarządzania sprzętem.
 - [1.13.9](v1.13.9.md) — stabilne wydanie z modułem sprzętu, instrukcją SOD i obsługą zmiennych katalogowych w filtrach ServiceNow.
 - [1.13.8](v1.13.8.md) — lokalna paczka z podpowiedziami na kafelkach i poprawkami układu modułu sprzętu.
