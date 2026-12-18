@@ -1,6 +1,6 @@
 # Logowanie i diagnostyka
 
-Stan: **2 listopada 2026, 1.8.0**. Bieżący kontrakt; zastępuje [wcześniejszy opis](../archiwum/diagnostyka-logowania-przed-1.8.0.md). Mapa modułów: [architektura](../architektura.md).
+Kontrakt bieżących źródeł z uwzględnieniem SOD po lokalnej kompilacji 1.13.10. [Wcześniejszy opis](../archiwum/diagnostyka-logowania-przed-1.8.0.md) · [Architektura](../architektura.md)
 
 ## Logowanie
 
@@ -14,7 +14,13 @@ Stan: **2 listopada 2026, 1.8.0**. Bieżący kontrakt; zastępuje [wcześniejszy
 - Logout, sieć i brak postępu mają ograniczone odzyskiwanie zwykłego celu GET, z odstępami 5/15/60/300 s. Nie odtwarzamy URL SSO ani nie nadpisujemy ręcznej/niepewnej próby. Monitoring oczekuje do odzyskania albo Stop. Zamknięty popup nie jest sam w sobie sukcesem lub poleceniem zatrzymania.
 - Po zamknięciu Chromium sesja zgłasza problem i czeka na świadome ponowne połączenie. Profil zostaje zachowany. Zawieszenie procesu renderera może opóźnić kooperacyjny Stop. [Decyzja 025](../decyzje/025-wspolna-sesja-servicenow.md)
 
+### Druga karta SOD
+
+ServiceNow i SOD korzystają z tego samego kroku obsługi ADEO i ustawienia automatycznego logowania. Każda próba ma własny stan. Po udostępnieniu formularza SOD użytkownikowi późne autouzupełnienie ani ponowne włączenie opcji nie uruchamia automatyki w tej próbie. Sygnał ręcznego wpisania hasła dotyczy tylko właściwej karty i jej okien potomnych. [Decyzja 064](../decyzje/064-logowanie-adeo-sod.md)
+
 ## Diagnostyka
+
+W pobraniu SOD zdarzenia logowania łączymy z importem przez `run_id` i `read_id`. Dla `source=equipment` etap `sod_login` obejmuje oczekiwanie na formularz. Zmiany `sod_auto`, `sod_manual`, `sod_saved` i `sod_return` oznaczają odpowiednio automatyzację, przekazanie użytkownikowi, oczekiwanie na potwierdzenie zapisu oraz powrót do raportu. Samo `sod_saved` nie potwierdza, że Chromium zapisało hasło.
 
 EXE zapisuje logi w `%LOCALAPPDATA%/NetoIncidentMonitor`. Źródła używają `%LOCALAPPDATA%/NetoIncidentMonitor-SourceLogs/<id-kopii>`. `monitor.log` i `login-diagnostics.jsonl` dopisują przy restarcie i rotują (2 MB, 3 archiwa). Logi pozostają poza pakietami. [Decyzja 045](../decyzje/045-logi-uruchomien-ze-zrodel.md)
 

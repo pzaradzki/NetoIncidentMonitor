@@ -220,6 +220,100 @@ class EquipmentWindowTests(unittest.TestCase):
         self.wait_for(root, lambda: window.stop_import is None)
         return window
 
+    def test_sod_preview_cancel_retry_and_manual_import_are_independent(self):
+        from io import BytesIO
+        root = tk.Tk()
+        root.withdraw()
+        path = write_book(self.database_path.with_suffix('.xlsx'), [row('one', 'Installed')],
+                          fields=(*FIELDS, data.DETAILED_CATEGORY, *ADDITIONAL_HEADERS))
+        try:
+            window = self.open_window(root)
+            window.download_sod = Mock(side_effect=lambda *_: (BytesIO(path.read_bytes()), 1))
+            window.sync_controls()
+            window.sod_button.invoke()
+            self.assertFalse(window.import_button.enabled)
+            self.wait_for(root, lambda: window.prepared_import is not None)
+            self.assertIsNone(window.snapshot)
+            import_action(window, 'Anuluj').invoke()
+            self.assertIsNone(window.repository.load(Event()))
+            window.download_sod.side_effect = lambda *_: (BytesIO(path.read_bytes()), 2)
+            window.sod_button.invoke()
+            self.wait_for(root, lambda: window.stop_import is None)
+            self.assertIn('Liczba urządzeń', window.error.cget('text'))
+            self.assertIsNone(window.prepared_import)
+            self.assertTrue(window.import_button.enabled)
+            window.start_import(path)
+            self.confirm_preview(root, window)
+            self.assertEqual(window.snapshot.row_count, 1)
+
+            def waiting(stop, results, log):
+                from neto_incident_monitor.sod_report import MESSAGES
+                results.put(('progress', MESSAGES['sod_manual'], None, log))
+                stop.wait(3)
+                raise Cancelled()
+
+            window.download_sod.side_effect = waiting
+            window.sod_button.invoke()
+            self.wait_for(root, lambda: 'ADEO' in window.file_state.get())
+            self.assertFalse(window.import_button.enabled)
+            window.sod_button.invoke()
+            self.wait_for(root, lambda: window.stop_import is None)
+            self.assertEqual(window.snapshot.row_count, 1)
+            self.assertTrue(window.sod_button.enabled)
+            window.sod_button.invoke()
+            window.request_close()
+            self.wait_for(root, lambda: not window.winfo_exists())
+        finally:
+            root.destroy()
+
+    def test_equipment_size_survives_close_and_restart_independently_of_main_window(self):
+        from neto_incident_monitor import config_io, runtime_paths
+        from neto_incident_monitor.app import App
+
+        root = tk.Tk()
+        root.withdraw()
+        config = self.database_path.with_name('config.json')
+        main = {'geometry': '1120x680+12+30', 'maximized': False}
+        config.write_text(json.dumps({'window_layout': main}), encoding='utf-8')
+
+        def reopen():
+            app.show_equipment()
+            window = app.equipment_window
+            self.wait_for(root, lambda: window.stop_import is None)
+            return window
+
+        try:
+            with patch.object(config_io, 'CONFIG', config), patch.object(runtime_paths, 'DATA', config.parent):
+                app = App.__new__(App)
+                app.root, app.quitting, app.equipment_window = root, False, None
+                app.window_save_timer = None
+                app.window_layout, app.saved_window_layout = dict(main), dict(main)
+                window = reopen()
+                window.geometry('961x673')
+                root.update()
+                window.request_close()
+                window = reopen()
+                self.assertEqual((window.winfo_width(), window.winfo_height()), (961, 673))
+                window.state('zoomed')
+                self.wait_for(root, lambda: window.state() == 'zoomed' and app.window_save_timer is None)
+                window.request_close()
+                saved = config_io.read_json(config, {})['window_layout']
+                self.assertEqual(saved, dict(main, equipment={'width': 961, 'height': 673, 'maximized': True}))
+                app.window_layout = saved
+                window = reopen()
+                self.assertEqual(window.state(), 'zoomed')
+                window.state('normal')
+                self.wait_for(root, lambda: not app.window_layout['equipment']['maximized'])
+                self.assertEqual((window.winfo_width(), window.winfo_height()), (961, 673))
+                window.iconify()
+                root.update()
+                window.request_close()
+                self.wait_for(root, lambda: app.window_save_timer is None)
+                self.assertEqual(config_io.read_json(config, {})['window_layout']['equipment'],
+                                 {'width': 961, 'height': 673, 'maximized': False})
+        finally:
+            root.destroy()
+
     def confirm_preview(self, root, window):
         self.wait_for(root, lambda: window.prepared_import is not None)
         import_action(window, 'Zatwierdź import').invoke()
@@ -273,7 +367,7 @@ class EquipmentWindowTests(unittest.TestCase):
             self.assertEqual([event['outcome'] for event in changes], ['started', 'returned'])
             self.assertEqual(changes[0]['read_id'], changes[1]['read_id'])
 
-            with patch.object(ui.IncidentMenu, 'show', autospec=True) as show:
+            with patch('neto_incident_monitor.widgets.IncidentMenu.show', autospec=True) as show:
                 x = x_for('category')
                 table.event_generate('<ButtonPress-1>', x=x, y=10)
                 table.event_generate('<ButtonRelease-1>', x=x, y=10)
@@ -665,7 +759,8 @@ class EquipmentWindowTests(unittest.TestCase):
             window.destroy()
             window = self.open_window(root)
             self.assertEqual(window.excluded_categories, {'Smartphone'})
-            self.assertEqual(window.exclusions_button.text, 'Wykluczone kategorie (1)')
+            self.assertEqual(window.exclusions_button.text, 'Wykluczenia')
+            self.assertEqual(window.exclusions_button.count, 1)
             window.start_import(subset)
             self.confirm_preview(root, window)
             self.assertEqual(window.excluded_categories, {'Smartphone'})

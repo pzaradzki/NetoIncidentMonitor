@@ -14,6 +14,9 @@ from neto_incident_monitor.equipment_data import (
 from neto_incident_monitor.equipment_export import export_equipment
 from neto_incident_monitor.equipment_filter_dialogs import CategoryFilterDialog, DateRangeDialog, EquipmentColumnsDialog
 from neto_incident_monitor.equipment_location_picker import EquipmentLocationPicker
+from neto_incident_monitor.equipment_controls import (
+    SELECTED_ROW, EquipmentCellStyles, ToolbarButton, equipment_menu, rounded_edges, small_icon, toolbar_fields,
+)
 from neto_incident_monitor.equipment_tile_art import TILE_ART, tile_icon, tint_surface
 from neto_incident_monitor.equipment_import_guide import ImportGuide
 from neto_incident_monitor.equipment_store import EquipmentPreview, EquipmentStore, SavedEquipment
@@ -22,11 +25,12 @@ from neto_incident_monitor.equipment_table import (
 )
 from neto_incident_monitor.login_diagnostics import LoginDiagnostics
 from neto_incident_monitor.read_errors import Cancelled
-from neto_incident_monitor.theme import BG, EQUIPMENT_ACCENT, EQUIPMENT_BUTTON_PALETTE, MUTED, SURFACE, TEXT
+from neto_incident_monitor.sod_report import ERRORS as SOD_ERRORS, MESSAGES as SOD_MESSAGES
+from neto_incident_monitor.theme import BG, EQUIPMENT_ACCENT, MUTED, SURFACE, TEXT
 from neto_incident_monitor.tree_cell_outline import TreeCellOutline
 from neto_incident_monitor.tree_column_drag import TreeColumnDrag, column_at, move_visible_column
 from neto_incident_monitor.widgets import (
-    IncidentMenu, RoundedButton, TabTooltip, TreeHeadingTooltip, open_confirmation, rounded_surface, update_grid_scrollbar,
+    RoundedButton, TabTooltip, TreeHeadingTooltip, open_confirmation, rounded_surface, update_grid_scrollbar,
 )
 from neto_incident_monitor.xlsx_rows import WorkbookSizeError
 
@@ -72,6 +76,7 @@ CLEAR_SORT_LABEL = 'Wyczyść sortowanie'
 EXCLUSIONS_LABEL = 'Wykluczone kategorie'
 LOCAL_EDITS = {'location', 'comment', 'exclusions', 'store_pin', 'columns', 'guide_preference'}
 IMPORT_ERRORS = {
+    **SOD_ERRORS,
     'header': 'Brakuje wymaganych nagłówków albo nagłówki są powtórzone.',
     'ambiguous_sheet': 'Plik zawiera więcej niż jeden pasujący arkusz.',
     'cell': 'Pole używane przez moduł zawiera formułę lub błąd Excela.',
@@ -123,8 +128,16 @@ def run_equipment_job(stage, repository, argument, stop, results, log):
             result = repository.load(stop)
         elif stage == 'guide_preference':
             repository.save_guide_preference(argument)
-        elif stage == 'prepare':
-            snapshot = load_equipment(argument, stop, log)
+        elif stage in ('prepare', 'sod_queue'):
+            if stage == 'sod_queue':
+                report, count = argument(stop, results, log)
+                with report:
+                    results.put(('progress', SOD_MESSAGES['sod_parse'], None, log))
+                    snapshot = load_equipment(report, stop, log, expected_rows=count)
+            else:
+                snapshot = load_equipment(argument, stop, log)
+            if stop.is_set():
+                raise Cancelled()
             log.record('equipment_import', equipment_stage='compare', outcome='started', row_count=snapshot.row_count)
             start_compare = monotonic()
             result = repository.compare(snapshot, stop)
@@ -291,48 +304,15 @@ class EquipmentTile(tk.Canvas):
         self.draw_surface()
 
 
-class EquipmentTypeButton(RoundedButton):
-    """A toolbar filter with an LED and a border that reflect its state."""
-    def __init__(self, parent, text, on_change):
-        self.active = True
+class EquipmentTypeButton(ToolbarButton):
+    def __init__(self, parent, text, on_change, icon):
         self.on_change = on_change
-        super().__init__(parent, text, self.toggle, background=BG, icon='indicator')
-        self.update_style()
-
-    def update_style(self):
-        if self.active:
-            self.palette = ('#38262d', '#452b34', TEXT, '#ff919d')
-            self.outline = '#ba4d5e'
-        else:
-            self.palette = ('#262b33', '#303744', MUTED, '#99a5b8')
-            self.outline = '#515b6a'
+        super().__init__(parent, text, self.toggle, icon)
 
     def toggle(self):
         self.active = not self.active
-        self.update_style()
         self.redraw()
         self.on_change()
-
-    def draw_icon(self, draw, x, y, color):
-        def circle(radius, fill, *, dx=0, dy=0):
-            center_x, center_y = x + 8 + dx, y + 8 + dy
-            bounds = tuple(round(value * 4) for value in
-                           (center_x - radius, center_y - radius, center_x + radius, center_y + radius))
-            draw.ellipse(bounds, fill=fill)
-
-        if self.active:
-            circle(7.6, (255, 54, 80, 28))
-            circle(6.6, (255, 54, 80, 40))
-            circle(5.6, (255, 54, 80, 58))
-            circle(4.55, '#a91d38')
-            circle(3.8, '#ff5269')
-            circle(2.6, '#ff8797', dy=-0.35)
-            circle(1.1, '#fff1f4', dx=-0.75, dy=-1.25)
-        else:
-            circle(4.55, '#697382')
-            circle(3.65, '#38414d')
-            circle(2.5, '#495461', dy=-0.3)
-            circle(0.9, '#87919e', dx=-0.75, dy=-1.1)
 
 
 class EquipmentCommentDialog(tk.Toplevel):
@@ -386,13 +366,14 @@ class EquipmentCommentDialog(tk.Toplevel):
 
 
 class EquipmentWindow(tk.Toplevel):
-    def __init__(self, root, *, database_path=None):
+    def __init__(self, root, *, database_path=None, layout=None, download_sod=None):
         super().__init__(root, bg=BG)
         self.withdraw()
         self.title('Zarządzanie sprzętem')
         self.minsize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
         self.protocol('WM_DELETE_WINDOW', self.request_close)
         self.repository = EquipmentStore(database_path)
+        self.download_sod = download_sod
         self.import_guide = None
         self.bind('<F1>', lambda _: self.request_import(show_guide=True))
         self.revision = None
@@ -423,53 +404,63 @@ class EquipmentWindow(tk.Toplevel):
         self.closing = False
         self.tiles = {}
         self.build()
-        width = min(1032, max(MIN_WINDOW_WIDTH, self.winfo_screenwidth() - 64))
-        height = MIN_WINDOW_HEIGHT
+        layout = layout if isinstance(layout, dict) else {}
+        width, height = layout.get('width'), layout.get('height')
+        if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+            width, height = min(1032, self.winfo_screenwidth() - 64), MIN_WINDOW_HEIGHT
+        max_width, max_height = self.maxsize()
+        width = max(MIN_WINDOW_WIDTH, min(width, max_width, self.winfo_screenwidth()))
+        height = max(MIN_WINDOW_HEIGHT, min(height, max_height, self.winfo_screenheight() - 40))
         self.geometry(f'{width}x{height}+{max(0, (self.winfo_screenwidth() - width) // 2)}'
                       f'+{max(0, (self.winfo_screenheight() - height) // 2)}')
         self.render()
         self.deiconify()
+        if layout.get('maximized') is True:
+            self.state('zoomed')
         self.calendar_timer = self.after(60_000, self.refresh_calendar)
         self.start_job('restore', None, 'Wczytywanie zapisanego zestawu…')
 
     def build(self):
         self.file_state = tk.StringVar(self, value='Brak wczytanego pliku')
         self.filter_status = tk.StringVar(self)
-        footer = tk.Frame(self, bg=HEADER, highlightthickness=1, highlightbackground=BORDER)
-        footer.pack(side='bottom', fill='x')
-        tk.Label(footer, textvariable=self.file_state, bg=HEADER, fg=MUTED, anchor='e',
-                 font=('Segoe UI', 9), padx=20, pady=4).pack(side='right')
-        tk.Label(footer, textvariable=self.filter_status, bg=HEADER, fg=MUTED, anchor='w',
-                 font=('Segoe UI', 9), padx=20, pady=4).pack(side='left')
+        footer = tk.Frame(self, bg=BG)
+        footer.pack(side='bottom', fill='x', padx=22)
+        self.database_icon = small_icon(self, 'database', '#72dfb1')
+        self.file_label = tk.Label(footer, textvariable=self.file_state, compound='left', bg=BG, fg=MUTED,
+                                   font=('Segoe UI', -12), padx=5, pady=6)
+        self.file_label.pack(side='right')
+        self.file_trace = self.file_state.trace_add('write', self.show_database_icon)
+        tk.Label(footer, textvariable=self.filter_status, bg=BG, fg=MUTED, anchor='w',
+                 font=('Segoe UI', -12), padx=0, pady=6).pack(side='left')
 
         content = tk.Frame(self, bg=BG)
-        content.pack(fill='both', expand=True, padx=22, pady=(19, 22))
+        content.pack(fill='both', expand=True, padx=22, pady=(19, 0))
         toolbar = self.toolbar = tk.Frame(content, bg=BG)
         toolbar.pack(fill='x', pady=(0, 18))
         toolbar.columnconfigure(1, weight=1)
         self.toolbar_wrapped = None
         self.toolbar_filters = tk.Frame(toolbar, bg=BG)
-        stores = tk.Frame(self.toolbar_filters, bg=BG, width=140, height=38)
+        stores = tk.Frame(self.toolbar_filters, bg=BG, width=140, height=36)
         stores.grid(row=0, column=0, sticky='w')
         stores.pack_propagate(False)
+        toolbar_fields(self)
         self.store = EquipmentLocationPicker(stores, self.toggle_store_pin)
+        self.store.configure(style='SodLocation.TCombobox', font=('Segoe UI', -12, 'bold'))
         self.store.pack(fill='both', expand=True)
         self.store.bind('<<ComboboxSelected>>', self.select_store)
         filter_buttons = tk.Frame(self.toolbar_filters, bg=BG)
         filter_buttons.grid(row=0, column=1, sticky='w', padx=(10, 0))
-        self.devices_button = EquipmentTypeButton(filter_buttons, 'Urządzenia', self.apply_type_filters)
-        self.devices_button.pack(side='left', padx=(0, 8))
-        self.phones_button = EquipmentTypeButton(filter_buttons, 'Telefony', self.apply_type_filters)
+        self.devices_button = EquipmentTypeButton(filter_buttons, 'Urządzenia', self.apply_type_filters, 'monitor')
+        self.devices_button.pack(side='left', padx=(0, 1))
+        self.phones_button = EquipmentTypeButton(filter_buttons, 'Telefony', self.apply_type_filters, 'phone')
         self.phones_button.pack(side='left', padx=(0, 8))
-        self.exclusions_font = Font(self, font=('Segoe UI', 9))
-        self.exclusions_button = RoundedButton(filter_buttons, EXCLUSIONS_LABEL, self.open_exclusions, background=BG)
+        self.exclusions_button = ToolbarButton(filter_buttons, 'Wykluczenia', self.open_exclusions, 'filter')
         self.exclusions_button.pack(side='left')
         self.search_query = tk.StringVar(self)
         self.search_hint = tk.StringVar(self, value='Szukaj w tabeli')
         self.search_frame = tk.Frame(toolbar, bg=BG)
-        ttk.Style(self).map('EquipmentSearch.TEntry', foreground=[('alternate', MUTED)])
         self.search_entry = ttk.Entry(self.search_frame, textvariable=self.search_query, width=12,
-                                      style='EquipmentSearch.TEntry')
+                                      style='SodSearch.TEntry', font=('Segoe UI', -12))
         self.search_entry.pack(fill='both', expand=True)
         self.search_entry.bind('<ButtonPress-1>', self.show_search_hint, add='+')
         self.search_entry.bind('<FocusIn>', self.show_search_hint, add='+')
@@ -478,15 +469,15 @@ class EquipmentWindow(tk.Toplevel):
         self.search_trace = self.search_query.trace_add('write', self.schedule_search)
         self.show_search_hint()
         actions = self.toolbar_actions = tk.Frame(toolbar, bg=BG)
-        self.columns_button = RoundedButton(actions, 'Kolumny tabeli', self.open_columns, background=BG)
+        self.columns_button = ToolbarButton(actions, 'Kolumny', self.open_columns, 'columns')
         self.columns_button.pack(side='left', padx=(6, 8))
         self.search_frame.configure(width=self.search_entry.winfo_reqwidth(), height=self.columns_button.button_height)
         self.search_frame.pack_propagate(False)
-        self.export_button = RoundedButton(actions, 'Eksportuj widok', self.request_export, background=BG)
+        self.export_button = ToolbarButton(actions, 'Eksportuj widok', self.request_export, 'download')
         self.export_button.pack(side='left', padx=(0, 8))
-        self.import_button = RoundedButton(actions, 'Importuj plik Excel', self.request_import, background=BG,
-                                           palette=EQUIPMENT_BUTTON_PALETTE)
-        self.import_button.configure(width=152)
+        self.sod_button = ToolbarButton(actions, 'Pobierz z SOD', self.request_sod, 'download')
+        self.sod_button.pack(side='left', padx=(0, 8))
+        self.import_button = ToolbarButton(actions, 'Importuj Excel', self.request_import, 'sheet')
         self.import_button.pack(side='left')
         self.error = tk.Label(toolbar, bg=BG, fg='#ff9a9c', font=('Segoe UI', 9), padx=0, anchor='w')
         toolbar.bind('<Configure>', self.fit_search_toolbar, add='+')
@@ -510,6 +501,9 @@ class EquipmentWindow(tk.Toplevel):
 
         self.build_details(content)
 
+    def show_database_icon(self, *_):
+        self.file_label.configure(image=self.database_icon if self.file_state.get().startswith('Wczytano ') else '')
+
     @staticmethod
     def fit_tile_row(width, tiles):
         available = width // len(tiles) - 8
@@ -527,11 +521,14 @@ class EquipmentWindow(tk.Toplevel):
         detail.pack(fill='both', expand=True)
 
         style = ttk.Style(self)
-        style.configure('Equipment.Treeview', background=HEADER, fieldbackground=HEADER, foreground=TEXT, rowheight=38)
-        heading_font = ('Segoe UI', 9)
+        style.configure('Equipment.Treeview', background=HEADER, fieldbackground=HEADER, foreground=TEXT,
+                        rowheight=38, borderwidth=0, lightcolor=HEADER, darkcolor=HEADER, bordercolor=HEADER)
+        style.map('Equipment.Treeview', background=[('selected', SELECTED_ROW)], foreground=[('selected', TEXT)])
+        heading_font = ('Segoe UI', -12, 'bold')
         heading_padding = 6
-        style.configure('Equipment.Treeview.Heading', background=SURFACE, foreground=MUTED,
-                        padding=(heading_padding, 8), font=heading_font)
+        style.configure('Equipment.Treeview.Heading', background='#292d35', foreground='#bec8d7',
+                        padding=(heading_padding, 8), font=heading_font, relief='flat',
+                        bordercolor='#292d35', lightcolor='#292d35', darkcolor='#292d35')
         table_frame = tk.Frame(detail, bg=HEADER)
         table_frame.pack(fill='both', expand=True)
         table_frame.columnconfigure(0, weight=1)
@@ -544,7 +541,9 @@ class EquipmentWindow(tk.Toplevel):
             width = measure(column.title) + self.heading_icons[None, False].width() + 2 * heading_padding + 4
             if column.kind == 'status':
                 row_font = Font(self, font=style.lookup('Equipment.Treeview', 'font') or 'TkDefaultFont')
-                width = max(width, max(map(row_font.measure, STATUS_GROUPS)) + 2 * heading_padding + 4)
+                width = max(width, max(map(row_font.measure, STATUS_GROUPS)) + 36)
+            if key == 'category':
+                width += 20
             if column.kind == 'comment':
                 width = max(width, 152)
             self.table.heading(key, text=column.title, anchor='w', image=self.heading_icons[None, False],
@@ -553,6 +552,8 @@ class EquipmentWindow(tk.Toplevel):
         self.heading_tooltip = TreeHeadingTooltip(self.table, {key: column.description for key, column in TABLE_COLUMNS.items()
                                                              if column.description})
         self.cell_outline = TreeCellOutline(self.table, EQUIPMENT_ACCENT)
+        self.cell_styles = EquipmentCellStyles(self.table, self.cell_outline)
+        self.table.bind('<B1-Motion>', self.cell_styles.refresh, add='+')
         self.heading_drag = TreeColumnDrag(self.table, self.open_column_menu, self.reorder_column,
                                           before_press=self.heading_tooltip.hide, after_resize=self.show_cell_outline,
                                           accent=EQUIPMENT_ACCENT)
@@ -581,12 +582,14 @@ class EquipmentWindow(tk.Toplevel):
         self.page_range.pack(side='left')
         self.next = RoundedButton(self.pager, 'Następna', lambda: self.move_page(1), background=HEADER, compact=True)
         self.next.pack(side='left')
+        rounded_edges(detail, '#292d35', HEADER, BORDER)
 
     def sync_table_scroll(self, scrollbar, first, last):
         update_grid_scrollbar(scrollbar, first, last)
         self.show_cell_outline()
 
     def show_cell_outline(self, _event=None):
+        self.cell_styles.refresh()
         item = self.table.focus()
         if self.cell_column in self.visible_columns and item in self.table.selection():
             self.cell_outline.show(item, self.cell_column)
@@ -617,9 +620,12 @@ class EquipmentWindow(tk.Toplevel):
             return
         self.heading_tooltip.hide()
         self.select_cell(item, column)
-        menu = IncidentMenu(self.table)
+        menu = equipment_menu(self.table)
         enabled = bool(self.copy_value(item, column))
         menu.add_command('Kopiuj', lambda: self.copy_cell(item, column), enabled=enabled)
+        menu.copy_icon = small_icon(menu, 'copy', EQUIPMENT_ACCENT if enabled else MUTED, 18)
+        menu.rows[0][0].configure(image=menu.copy_icon, compound='left', padx=12, pady=7,
+                                  font=('Segoe UI', -12, 'bold'))
         if enabled:
             menu.select(0)
         menu.show(event.x_root, event.y_root)
@@ -654,7 +660,7 @@ class EquipmentWindow(tk.Toplevel):
         self.heading_tooltip.hide()
         self.table.focus_set()
         column = TABLE_COLUMNS[key]
-        menu = IncidentMenu(self.table)
+        menu = equipment_menu(self.table)
         labels = {'date': ('Od najstarszych', 'Od najnowszych'), 'number': ('Rosnąco', 'Malejąco')}
         for descending, label in enumerate(labels.get(column.kind, ('Sortuj A–Z', 'Sortuj Z–A'))):
             menu.add_command(label=label, command=lambda reverse=bool(descending): self.sort_table(key, reverse))
@@ -675,7 +681,7 @@ class EquipmentWindow(tk.Toplevel):
     def open_keyboard_menu(self, _event=None):
         self.heading_tooltip.hide()
         position = self.table.winfo_rootx() + 8, self.table.winfo_rooty() + 12
-        menu = IncidentMenu(self.table)
+        menu = equipment_menu(self.table)
         for key in self.visible_columns:
             menu.add_command(TABLE_COLUMNS[key].title, lambda field=key: self.open_column_menu(field, keyboard_position=position))
         menu.bind('<Right>', lambda _: menu.invoke(menu.selected))
@@ -877,6 +883,15 @@ class EquipmentWindow(tk.Toplevel):
                    duration_ms=round((monotonic() - start) * 1000), **facts)
         self.table.focus_set()
 
+    def request_sod(self):
+        if self.import_stage == 'sod_queue':
+            self.stop_import.set()
+            self.file_state.set('Anulowanie pobierania z SOD…')
+            self.sync_controls()
+        elif self.ready_for_edit() and self.download_sod is not None:
+            self.error.grid_remove()
+            self.start_job('sod_queue', self.download_sod, 'Oczekiwanie na sesję dla SOD…')
+
     def request_import(self, *, show_guide=False):
         if self.stop_import is not None:
             if self.import_stage == 'prepare' and not show_guide:
@@ -956,7 +971,11 @@ class EquipmentWindow(tk.Toplevel):
     def sync_controls(self):
         idle = self.ready_for_edit()
         preparing = self.import_stage == 'prepare'
-        self.import_button.text = 'Anuluj import' if preparing else 'Importuj plik Excel'
+        downloading = self.import_stage == 'sod_queue'
+        self.sod_button.text = 'Anuluj' if downloading else 'Pobierz z SOD'
+        can_download = self.download_sod is not None and (idle or (downloading and not self.stop_import.is_set()))
+        self.sod_button.configure(state='normal' if can_download else 'disabled')
+        self.import_button.text = 'Anuluj import' if preparing else 'Importuj Excel'
         self.import_button.configure(state='normal' if idle or (preparing and not self.stop_import.is_set()) else 'disabled')
         self.store.saving_pin = self.import_stage == 'store_pin'
         if self.snapshot is not None and (idle or self.store.saving_pin):
@@ -964,12 +983,9 @@ class EquipmentWindow(tk.Toplevel):
         else:
             self.store.close_popup()
             self.store.configure(state='disabled')
-        count = len(self.excluded_categories)
-        label = f'{EXCLUSIONS_LABEL} ({format_count(count)})' if count else EXCLUSIONS_LABEL
-        self.exclusions_button.text = label
+        self.exclusions_button.set_count(len(self.excluded_categories))
         enabled = idle and self.snapshot is not None and self.snapshot.row_count > 0
-        self.exclusions_button.configure(width=self.exclusions_font.measure(label) + 24,
-                                         state='normal' if enabled else 'disabled')
+        self.exclusions_button.configure(state='normal' if enabled else 'disabled')
         self.columns_button.configure(state='normal' if idle and self.snapshot is not None else 'disabled')
         self.export_button.configure(state='normal' if idle and self.snapshot is not None else 'disabled')
 
@@ -998,6 +1014,11 @@ class EquipmentWindow(tk.Toplevel):
             self.poll_timer = self.after(50, self.poll_import)
             return
         stage = self.import_stage
+        if outcome == 'progress':
+            if not self.stop_import.is_set():
+                self.file_state.set(result)
+            self.poll_timer = self.after(50, self.poll_import)
+            return
         if self.stop_import.is_set() and stage not in {'write', 'export'}:
             outcome = 'cancelled'
         self.stop_import = self.results = None
@@ -1268,8 +1289,10 @@ class EquipmentWindow(tk.Toplevel):
             self.table.heading(column, image=self.heading_icons[direction, active])
         total = len(self.group_rows)
         suffix = 'rekordu' if total == 1 else 'rekordów'
+        title = TILE_ROWS[self.active[0]][self.active[1]][1]
+        summary = f'{title} · {format_count(total)}' if self.snapshot is not None else ''
         self.filter_status.set(f'Po filtrach: {format_count(len(self.visible_rows))} z {format_count(total)} {suffix}'
-                               if filtered and self.snapshot is not None else '')
+                               if filtered and self.snapshot is not None else summary)
         self.render_page()
         if log is not None:
             log.record('equipment_table', outcome='returned', row_count=len(self.visible_rows),
@@ -1335,6 +1358,8 @@ class EquipmentWindow(tk.Toplevel):
             self.destroy()
 
     def destroy(self):
+        self.cell_styles.cancel()
+        self.file_state.trace_remove('write', self.file_trace)
         self.cancel_search()
         self.search_query.trace_remove('write', self.search_trace)
         if self.prepared_import is not None:

@@ -1,5 +1,9 @@
 # Decyzje projektowe
 
+[064 — Wspólny krok logowania ADEO](064-logowanie-adeo-sod.md) opisuje obsługę drugiej karty, widoczność okna i pierwszeństwo odzyskiwania sesji ServiceNow.
+
+[063 — Raport SOD w drugiej karcie](063-raport-sod.md) opisuje zakres współdzielenia sesji przez moduł sprzętu.
+
 Krótkie uzasadnienia rozwiązań wpływających na wiele funkcji. Dokumentują ustalenia; nie zastępują kodu, testów ani polecenia wdrożenia.
 
 | ID | Decyzja |

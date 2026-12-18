@@ -190,7 +190,13 @@ TEXT_FIELDS['condition_kind'] = {'field_schema', 'catalog_variable', 'catalog_me
 EVENTS.update({'filter_condition_metadata', 'filter_catalog_condition'})
 TEXT_FIELDS['catalog_operator'] = {'=', 'ISEMPTY', 'ISNOTEMPTY', 'RELATIVELT', 'other'}
 TEXT_FIELDS['catalog_type'] = {'text', 'reference', 'date', 'other', 'unknown'}
-TEXT_FIELDS['queue_scope'].update({'filter_layout', 'default_layouts', 'dashboard_scope'})
+TEXT_FIELDS['queue_scope'].update({'filter_layout', 'default_layouts', 'dashboard_scope', 'sod'})
+TEXT_FIELDS['equipment_stage'].update({'sod_open', 'sod_login', 'sod_filter', 'sod_download', 'sod_cleanup',
+                                       'sod_auto', 'sod_manual', 'sod_saved', 'sod_return',
+                                       'sod_parse', 'sod_step', 'sod_queue', 'sod_reopen', 'sod_tab', 'sod_submit'})
+TEXT_FIELDS['equipment_error'].update({'sod_session', 'sod_access', 'sod_form', 'sod_result', 'sod_empty',
+                                      'sod_count', 'sod_timeout', 'sod_transfer', 'sod_busy'})
+NUMERIC_FIELDS.add('sod_expected_rows')
 TEXT_FIELDS['operation'].update({'scope_open', 'scope_location', 'scope_assigned', 'scope_p1', 'scope_query', 'scope_save'})
 TEXT_FIELDS['read_reason'].update({'dashboard_scope_query', 'dashboard_scope_save', 'dashboard_scope_filter',
                                   'dashboard_scope_missing'})

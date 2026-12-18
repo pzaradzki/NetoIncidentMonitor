@@ -3,10 +3,12 @@ from math import cos, sin, tau
 import sys
 import tkinter as tk
 from tkinter import ttk
+from tkinter.font import Font
 
 from PIL import Image, ImageDraw, ImageTk
 
-from neto_incident_monitor.theme import SURFACE, TEXT
+from neto_incident_monitor.equipment_controls import FIELD, LINE, POPUP_SELECTION, rounded_edges
+from neto_incident_monitor.theme import TEXT
 from neto_incident_monitor.widgets import update_grid_scrollbar
 from neto_incident_monitor.window_style import move_popup
 
@@ -42,8 +44,17 @@ class EquipmentLocationPicker(ttk.Combobox):
         icon_size = max(18, round(self.winfo_fpixels('12p')))
         self.star_images = {pinned: pin_icon(self, icon_size, pinned) for pinned in (False, True)}
         style = ttk.Style(self)
-        style.configure('EquipmentLocation.Treeview', rowheight=max(23, icon_size + 4), background=SURFACE,
-                        fieldbackground=SURFACE, foreground=TEXT, font=('Segoe UI', 10))
+        self.list_font = Font(self, font=('Segoe UI', -12))
+        style.configure('EquipmentLocation.Treeview', rowheight=max(30, icon_size + 8), background=FIELD,
+                        fieldbackground=FIELD, foreground=TEXT, font=self.list_font, borderwidth=0,
+                        lightcolor=FIELD, darkcolor=FIELD, bordercolor=FIELD, padding=0)
+        style.map('EquipmentLocation.Treeview', background=[('selected', POPUP_SELECTION)],
+                  foreground=[('selected', '#ffca82')])
+        style.configure('EquipmentLocation.Vertical.TScrollbar', troughcolor=FIELD, bordercolor=FIELD,
+                        background='#505a69', lightcolor='#505a69', darkcolor='#505a69', arrowsize=10)
+        style.layout('EquipmentLocation.Vertical.TScrollbar', [
+            ('Vertical.Scrollbar.trough', {'sticky': 'nswe', 'children': [
+                ('Vertical.Scrollbar.thumb', {'expand': True, 'sticky': 'nswe'})]})])
         style.layout('EquipmentLocation.Treeview.Item', [
             ('Treeitem.padding', {'sticky': 'nswe', 'children': [
                 ('Treeitem.image', {'side': 'right', 'sticky': ''}),
@@ -93,20 +104,24 @@ class EquipmentLocationPicker(ttk.Combobox):
             self.close_popup(restore_focus=True)
             return 'break'
 
-        popup = self.popup = tk.Toplevel(self, bg='#484e58', padx=1, pady=1)
+        popup = self.popup = tk.Toplevel(self, bg=LINE, padx=1, pady=1)
         popup.withdraw()
         popup.overrideredirect(True)
         popup.transient(self.owner)
-        popup.columnconfigure(0, weight=1)
-        popup.rowconfigure(0, weight=1)
-        width = self.winfo_width()
+        body = tk.Frame(popup, bg=FIELD, padx=5, pady=5)
+        body.pack(fill='both', expand=True)
+        rounded_edges(popup, FIELD, FIELD, LINE)
+        body.columnconfigure(0, weight=1)
+        body.rowconfigure(0, weight=1)
+        longest = max(map(self.list_font.measure, self.cget('values')))
+        width = max(self.winfo_width(), 170, min(320, longest + 78))
         popup.minsize(width, 1)
-        tree = self.tree = ttk.Treeview(popup, show='tree', selectmode='browse',
+        tree = self.tree = ttk.Treeview(body, show='tree', selectmode='browse',
                                         height=min(len(self.cget('values')), 10), style='EquipmentLocation.Treeview')
-        tree.column('#0', width=max(70, width - 19), minwidth=70)
+        tree.column('#0', width=width - 26, minwidth=70)
         tree.grid(row=0, column=0, sticky='nsew')
-        bar = ttk.Scrollbar(popup, orient='vertical', command=tree.yview)
-        bar.grid(row=0, column=1, sticky='ns')
+        bar = ttk.Scrollbar(body, orient='vertical', command=tree.yview, style='EquipmentLocation.Vertical.TScrollbar')
+        bar.grid(row=0, column=1, sticky='ns', padx=(4, 0))
         tree.configure(yscrollcommand=lambda first, last: update_grid_scrollbar(bar, first, last))
         self.populate()
 
@@ -125,7 +140,7 @@ class EquipmentLocationPicker(ttk.Combobox):
         popup.bind('<FocusIn>', self.note_popup_focus)
         popup.bind('<FocusOut>', self.schedule_focus_check)
 
-        x, y = self.winfo_rootx(), self.winfo_rooty() + self.winfo_height()
+        x, y = self.winfo_rootx(), self.winfo_rooty() + self.winfo_height() + 4
         popup.update_idletasks()
         if self.popup is not popup:
             return 'break'

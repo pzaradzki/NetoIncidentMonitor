@@ -10,7 +10,7 @@ Aplikacja dla Windows do monitorowania zgłoszeń w ServiceNow. Dashboard, Incyd
 - Historia zgłoszeń oraz konfiguracja kolumn dla każdej listy.
 - Praca w zasobniku systemowym i obsługa zapamiętanej sesji logowania.
 - Sprawdzanie dostępności aktualizacji.
-- [Zarządzanie sprzętem](docs/kontrakty/zarzadzanie-sprzetem.md) w osobnym oknie z importem raportu SOD, terminami leasingu, komentarzami i eksportem widoku do Excela.
+- [Zarządzanie sprzętem](docs/kontrakty/zarzadzanie-sprzetem.md) w osobnym oknie z pobieraniem raportu przez **Pobierz z SOD** lub importem pliku Excel, terminami leasingu, komentarzami i eksportem widoku do Excela.
 - Osobny widok incydentów zagrożonych SLA. Odstęp między odczytami jest liczony od zakończenia poprzedniej próby i domyślnie wynosi 60 sekund.
 - Pierwszy poprawny odczyt nowego filtra zapisuje stan początkowy bez powiadomień o istniejących zgłoszeniach.
 

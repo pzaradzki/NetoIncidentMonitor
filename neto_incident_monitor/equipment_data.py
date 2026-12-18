@@ -262,7 +262,7 @@ def locate_sheet(book, shared, checkpoint):
     return matches[0]
 
 
-def load_equipment(path, stop, log):
+def load_equipment(path, stop, log, *, expected_rows=None):
     def checkpoint():
         import_checkpoint(stop)
 
@@ -273,6 +273,8 @@ def load_equipment(path, stop, log):
             shared = shared_strings(book, checkpoint)
             calendar_1904 = uses_1904_calendar(book)
             sheet, columns = locate_sheet(book, shared, checkpoint)
+            if expected_rows is not None and not OPTIONAL_FIELDS.issubset(columns.values()):
+                raise EquipmentImportError('header')
             log.record('equipment_import', equipment_stage='rows',
                        equipment_detailed_category_available=DETAILED_CATEGORY in columns.values(),
                        equipment_sod_serial_available=SOD_SERIAL in columns.values(),
@@ -308,6 +310,13 @@ def load_equipment(path, stop, log):
                              for field in date_fields}
                     invalid_dates += sum(bool(values.get(field)) and parsed is None for field, parsed in dates.items())
                     records.append(equipment_record(values, dates))
+        if expected_rows is not None:
+            log.record('equipment_import', equipment_stage='sod_parse', row_count=len(records),
+                       sod_expected_rows=expected_rows, outcome='returned' if len(records) == expected_rows > 0 else 'error')
+            if not expected_rows:
+                raise EquipmentImportError('sod_empty')
+            if len(records) != expected_rows:
+                raise EquipmentImportError('sod_count')
         snapshot = index_records(records, invalid_dates, stop)
         log.record('equipment_import', equipment_stage='index', row_count=snapshot.row_count,
                    group_count=len(snapshot.stores),

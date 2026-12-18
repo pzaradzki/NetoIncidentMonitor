@@ -5,6 +5,7 @@ from pathlib import Path
 
 
 def check_equipment(root, directory):
+    from io import BytesIO
     from threading import Event
     from time import monotonic, sleep
 
@@ -27,7 +28,8 @@ def check_equipment(root, directory):
     database = directory / 'equipment.sqlite3'
     store = EquipmentStore(database)
     store.save(store.compare(snapshot, stop), stop)
-    window = EquipmentWindow(root, database_path=database)
+    window = EquipmentWindow(root, database_path=database,
+                             download_sod=lambda *_: (BytesIO(workbook.read_bytes()), len(records)))
     try:
         deadline = monotonic() + 10
         while window.stop_import is not None and monotonic() < deadline:
@@ -48,6 +50,15 @@ def check_equipment(root, directory):
             assert any(hasattr(child, 'photo') for frame in guide.body.winfo_children()
                        for child in frame.winfo_children())
         guide.finish()
+        window.sod_button.invoke()
+        while window.prepared_import is None and monotonic() < deadline:
+            root.update()
+            sleep(.01)
+        assert window.prepared_import is not None
+        dialog = window.import_confirmation
+        dialog.tk.call(dialog.protocol('WM_DELETE_WINDOW'))
+        root.update()
+        assert window.prepared_import is None
         for column, example in enumerate(('od 1 do 31 marca', '„Przedłużona data” to 20 czerwca', 'od 1 kwietnia'), start=1):
             assert example in window.tiles[1, column].info_tooltip.text
         window.select_tile((1, 0))

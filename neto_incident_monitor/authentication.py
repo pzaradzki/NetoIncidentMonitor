@@ -1,11 +1,13 @@
 """Authentication signals and input guards; never collect credential values."""
-from weakref import WeakKeyDictionary, WeakSet
+from weakref import WeakKeyDictionary, WeakSet, ref
 from threading import Lock
 
 _manual_pages = WeakKeyDictionary()
 _account_selections = WeakKeyDictionary()
 _login_active = WeakSet()
-_manual_password_contexts = WeakSet()
+# A popup may close before its parent reaches the target document.
+_login_roots = WeakKeyDictionary()
+_manual_password_roots = WeakSet()
 _generations = WeakKeyDictionary()
 _observed_pages = WeakSet()
 _manual_lock = Lock()
@@ -22,23 +24,34 @@ def clear_manual_handoff(page):
         _account_selections.pop(page, None)
 
 
-def set_login_activity(page):
+def _login_root(page):
+    root = _login_roots.get(page)
+    return (root and root()) or page
+
+
+def set_login_activity(page, owner=None):
     with _manual_lock:
         _login_active.add(page)
+        if owner is not None and owner is not page:
+            _login_roots[page] = ref(_login_root(owner))
+
 
 def take_manual_password_entry(page):
     with _manual_lock:
-        entered = page.context in _manual_password_contexts
-        _manual_password_contexts.discard(page.context)
+        root = _login_root(page)
+        entered = root in _manual_password_roots
+        _manual_password_roots.discard(root)
         return entered
 
 
 def clear_login_activity(page):
     with _manual_lock:
-        _manual_password_contexts.discard(page.context)
+        root = _login_root(page)
+        _manual_password_roots.discard(root)
         for active in list(_login_active):
-            if active is page or active.context is page.context:
+            if _login_root(active) is root:
                 _login_active.discard(active)
+                _login_roots.pop(active, None)
 
 
 def finish_authentication(page):
@@ -179,7 +192,7 @@ def install_input_guard(context):
                 page = source['page']
                 if page not in _login_active or origin_kind(source['frame'].url) == 'other':
                     return False
-                _manual_password_contexts.add(context)
+                _manual_password_roots.add(_login_root(page))
                 _manual_pages[page] = True
             elif kind == 'account':
                 _account_selections[source['page']] = _account_selections.get(source['page'], 0) + 1
@@ -200,6 +213,7 @@ def install_input_guard(context):
         with _manual_lock:
             if opener in _login_active:
                 _login_active.add(page)
+                _login_roots[page] = ref(_login_root(opener))
         def navigated(frame):
             if frame == page.main_frame:
                 with _manual_lock:

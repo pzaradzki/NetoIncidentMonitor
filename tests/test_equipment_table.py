@@ -13,6 +13,7 @@ from time import monotonic, sleep
 from types import SimpleNamespace
 
 from neto_incident_monitor import equipment_data as data
+from neto_incident_monitor.equipment_controls import POPUP_SELECTION
 from neto_incident_monitor.equipment_table import EquipmentTableState
 from neto_incident_monitor.equipment_ui import EquipmentWindow
 from neto_incident_monitor.theme import MUTED, SURFACE, TEXT
@@ -260,6 +261,31 @@ class EquipmentTableWindowTests(unittest.TestCase):
             window.export_button.invoke()
         self.assertIsNone(window.stop_import)
 
+    def test_decorated_cells_follow_scroll_selection_and_column_changes(self):
+        window = self.setup_window(A=[record(str(i), 'Monitor' if i == 0 else 'Laptop') for i in range(90)])
+        table = window.table
+
+        def overlay(key):
+            return next(c for c in window.cell_styles.cells if c.winfo_ismapped() and c.content[0] == key)
+
+        self.assertEqual(overlay('category').content[1], 'Monitor')
+        status = overlay('status')
+        status.event_generate('<ButtonPress-1>', x=12, y=12)
+        status.event_generate('<ButtonRelease-1>', x=12, y=12)
+        self.root.update()
+        self.assertEqual(window.cell_column, 'status')
+        self.assertEqual(window.copy_value(table.focus(), window.cell_column), 'Installed')
+        self.assertTrue(all(edge.winfo_ismapped() for edge in window.cell_outline.edges))
+        table.yview_moveto(1)
+        self.root.update()
+        self.assertEqual(overlay('category').content[1], 'Laptop')
+        columns = ('category', 'sod_serial')
+        window.set_column_layout(columns, columns)
+        window.render_page()
+        self.root.update()
+        self.assertEqual(overlay('category').winfo_x(), table.bbox(table.get_children()[0], 'category')[0])
+        self.assertFalse(any(c.winfo_ismapped() and c.content[0] == 'status' for c in window.cell_styles.cells))
+
     def test_cells_can_be_copied_after_reordering_and_keep_their_full_values(self):
         private_comment = 'Syntetyczny komentarz\nDrugi wiersz'
         window = self.setup_window(A=[
@@ -286,6 +312,9 @@ class EquipmentTableWindowTests(unittest.TestCase):
             menu = self.root.grab_current()
             self.assertIsInstance(menu, IncidentMenu)
             self.assertEqual(menu.rows[0][0].cget('text'), 'Kopiuj')
+            self.assertTrue(menu.rows[0][0].cget('image'))
+            if menu.rows[0][1] is not None:
+                self.assertEqual(menu.rows[0][0].cget('background'), POPUP_SELECTION)
             self.assertEqual(table.focus(), one)
             return menu
 
@@ -556,7 +585,7 @@ class EquipmentTableWindowTests(unittest.TestCase):
         dialog = self.filter_dialog(window, 'source_lease_end')
         self.click_action(dialog, 'Wyczyść filtr')
         self.assertCountEqual(window.visible_rows, (early, late, outside, missing))
-        self.assertEqual(window.filter_status.get(), '')
+        self.assertEqual(window.filter_status.get(), 'Installed · 4')
 
     def test_change_of_day_recomputes_current_group_and_preserves_applied_filter(self):
         installed = record('lease', end=date(2027, 2, 15))

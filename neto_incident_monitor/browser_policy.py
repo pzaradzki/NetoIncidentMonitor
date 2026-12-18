@@ -37,6 +37,7 @@ class BrowserRuntime:
         self.window_factory, self.set_state = window_factory, set_state
         self.diagnostics, self.window_changed = diagnostics, window_changed
         self.window = None
+        self.secondary_login = None
         self.manual_required = False
         self.previous = None
         self.applied_visibility = None
@@ -86,17 +87,31 @@ class BrowserRuntime:
             self.record('browser_activity', activity=activity)
         self.tick()
 
+    def secondary_visibility(self, surface, required):
+        # The monitor still owns self.page, including while it performs reads.
+        self.secondary_login = surface
+        self.manual_required = required
+        self.tick()
+
+    def end_secondary_login(self):
+        self.secondary_login = None
+        self.manual_required = self.rendering_failed = self.visibility_failure = False
+        self.manual_key = None
+        self.login_rendering.close('not_needed')
+        self.login_rendering.diagnostics = self.diagnostics
+        self.tick(force=True)
+
     def show_window(self, activate=False):
         if self.window is None:
             self.window = self.window_factory()
             self.window_changed(self.window)
         shown = self.window.show(activate=activate)
         if activate:
-            self.page.bring_to_front()
+            (self.secondary_login or self.page).bring_to_front()
         return shown
 
     def show_manual(self):
-        key = self.page
+        key = self.secondary_login or self.page
         if key is not self.manual_key:
             self.manual_key = key
             self.manual_attempts = 0
@@ -137,7 +152,9 @@ class BrowserRuntime:
     def tick(self, force=False):
         from neto_incident_monitor.authentication import manual_handoff
         visible = self.window.is_visible() if self.window is not None else False
-        if (not self.session_visibility or self.activity == 'login') and manual_handoff(self.page):
+        login = self.activity == 'login' or self.secondary_login is not None
+        surface = self.secondary_login or self.page
+        if (not self.session_visibility or login) and manual_handoff(surface):
             self.manual_required = True
         options = self.options.snapshot()
         debug = options['debug_show_browser']
@@ -158,20 +175,21 @@ class BrowserRuntime:
                 command = self.commands.get_nowait()
             except Empty:
                 break
-            if (self.manual_required or (self.activity == 'login' and not options['auto_login'])) and command == 'hide':
+            if (self.manual_required or (login and not options['auto_login'])) and command == 'hide':
                 self.record('visibility_deferred')
             else:
                 self.override = command
                 if command == 'show':
                     self.manual_key = None
                 force = True
-        if self.activity == 'login' or (self.manual_required and not self.session_visibility):
+        if login or (self.manual_required and not self.session_visibility):
             manual = self.manual_required or not options['auto_login'] or self.rendering_failed
             hidden = (not debug and not self.visible_login and not manual and self.override != 'show' and
-                      (self.override == 'hide' or options['hide_browser']))
-            visibility = (self.activity, self.page, manual, hidden, self.override)
+                      (self.override == 'hide' or options['hide_browser'] or
+                       (self.secondary_login is not None and options['minimize_browser'])))
+            visibility = (self.activity, surface, manual, hidden, self.override)
             if not hidden:
-                self.login_rendering.sync(self.page, False)
+                self.login_rendering.sync(surface, False)
             if manual:
                 self.show_manual()
             else:
@@ -191,12 +209,12 @@ class BrowserRuntime:
             if show_debug and not manual:
                 self.show_window(activate=debug_changed)
             try:
-                self.login_rendering.sync(self.page, hidden)
+                self.login_rendering.sync(surface, hidden)
             except Exception:
                 self.rendering_failed = self.manual_required = True
                 self.login_rendering.close('not_needed')
                 self.show_manual()
-                self.applied_visibility = (self.activity, self.page, True, False, self.override)
+                self.applied_visibility = (self.activity, surface, True, False, self.override)
             self.finish_debug_toggle(debug_changed, hidden and not self.rendering_failed)
             return options
         hidden = not debug and (self.override == 'hide' or (self.override is None and options['hide_browser']))

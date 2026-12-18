@@ -82,13 +82,39 @@ def authentication_page(page, url):
     return authentication_required(page, url)
 
 
+def login_step(surface, observation, automatic, diagnostics, auto_login, owned_popup, runtime, visibility):
+    """Advance the common identity flow once. Callers verify their own destination."""
+    from neto_incident_monitor.authentication import manual_handoff
+    facts = observation.facts
+    owner = manual_handoff(surface) or facts.get('password_manual_edit') is True
+    if owner:
+        automatic.block('wykryto ręczną obsługę formularza')
+    required = (not auto_login or owner or owned_popup or automatic.blocked or
+                facts.get('intervention') is True)
+    if runtime and runtime.rendering_failed:
+        automatic.pause('strona wymaga interwencji użytkownika lub zgłasza błąd')
+        required = True
+    visibility(surface, required or automatic.needs_user)
+    if observation.state == 'authentication':
+        if auto_login and not owned_popup and not (runtime and runtime.rendering_failed):
+            try:
+                automatic.step(surface)
+            except Cancelled:
+                raise
+            except Exception as error:
+                diagnostics.record('automatic_login_step_error', **error_facts(error))
+        required = required or automatic.needs_user or automatic.blocked
+        visibility(surface, required)
+    return owner, required
+
+
 def wait_for_login(page, url, stop, auto_login=False, minimize_after_login=False, browser_window=None,
                    on_visibility_failure=None, runtime=None, on_activity=None, fail_unavailable=False,
                    on_password_save=None):
     """Observe authentication, retain delivery ownership and recover only safe GETs."""
     from neto_incident_monitor.automatic_login import AutomaticLogin
     from neto_incident_monitor.authentication import (login_surface, login_observation,
-        document_generation, manual_handoff, finish_authentication, set_login_activity, clear_login_activity,
+        document_generation, finish_authentication, set_login_activity, clear_login_activity,
         take_manual_password_entry)
     from neto_incident_monitor.login_diagnostics import LoginDiagnostics
     from neto_incident_monitor.login_observation import origin_kind
@@ -190,7 +216,7 @@ def wait_for_login(page, url, stop, auto_login=False, minimize_after_login=False
                     navigate_login_target(page, url, stop)
                     popup = None
                 surface = login_surface(page, url)
-                set_login_activity(surface)
+                set_login_activity(surface, page)
                 owned_popup = surface != page
                 if owned_popup and surface is not popup:
                     popup = surface
@@ -206,14 +232,6 @@ def wait_for_login(page, url, stop, auto_login=False, minimize_after_login=False
                 now = time.monotonic()
                 if signature != previous_signature:
                     previous_signature, progress_at = signature, now
-                owner = manual_handoff(surface) or facts.get('password_manual_edit') is True
-                if owner:
-                    automatic.block('wykryto ręczną obsługę formularza')
-                required = (not auto_login or owner or owned_popup or automatic.blocked or
-                            facts.get('intervention') is True)
-                if runtime and runtime.rendering_failed:
-                    automatic.pause('strona wymaga interwencji użytkownika lub zgłasza błąd')
-                    required = True
                 if observation.state == 'session' and not owned_popup:
                     fresh = stale_main_generation is None or document_generation(page) != stale_main_generation
                     if fresh:
@@ -235,17 +253,9 @@ def wait_for_login(page, url, stop, auto_login=False, minimize_after_login=False
                         diagnostics.record('login_complete')
                         activity('Zalogowano do ServiceNow', 'success')
                         return True
-                visibility(surface, required or automatic.needs_user)
+                owner, required = login_step(surface, observation, automatic, diagnostics, auto_login,
+                                             owned_popup, runtime, visibility)
                 if observation.state == 'authentication':
-                    if auto_login and not owned_popup and not (runtime and runtime.rendering_failed):
-                        try:
-                            automatic.step(surface)
-                        except Cancelled:
-                            raise
-                        except Exception as error:
-                            diagnostics.record('automatic_login_step_error', **error_facts(error))
-                    required = required or automatic.needs_user or automatic.blocked
-                    visibility(surface, required)
                     if required:
                         activity('Wymagane ręczne logowanie', 'waiting')
                     elif automatic.submitted:

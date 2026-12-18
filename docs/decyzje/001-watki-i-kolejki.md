@@ -1,5 +1,7 @@
 # 001 — Właściciele wątków i komunikacja
 
+Obsługę dodatkowej karty raportu przez tego samego właściciela określa [decyzja 063](063-raport-sod.md).
+
 Data: 1 listopada 2026. **Status: przyjęta; stosowana.**
 
 **Decyzja:** jeden worker monitoringu wykonuje operacje Playwright. Główny wątek obsługuje Tk. Żądania, wyniki i polecenia okna przekazujemy kolejkami; zadania pomocnicze nie sięgają samodzielnie do Tk ani obiektów Playwright.

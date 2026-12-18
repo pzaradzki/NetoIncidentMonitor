@@ -8,12 +8,12 @@ from PIL import Image, ImageTk
 
 from neto_incident_monitor.login_diagnostics import LoginDiagnostics
 from neto_incident_monitor.runtime_paths import ROOT
+from neto_incident_monitor.sod_report import REPORT_URL
 from neto_incident_monitor.theme import BG, EQUIPMENT_ACCENT, EQUIPMENT_BUTTON_PALETTE, MUTED, SURFACE, TEXT
 from neto_incident_monitor.widgets import RoundedButton
 from neto_incident_monitor.window_style import move_popup
 
 
-REPORT_URL = 'https://sod.leroymerlin.pl/PlusWorkflow/CreateSavedReport.do?reportId=6'
 # Highlight bounds in the original screenshots, before fitting them to the window.
 SCREENSHOTS = {
     2: ('sod-filter.png', (463, 73, 563, 129)),

@@ -2,9 +2,35 @@
 
 Zasady działania w bieżących źródłach Neto Incident Monitor. Numer i stan dostępnych paczek opisuje [indeks wersji](../wersje/README.md).
 
+## Rozmiar okna
+
+Aplikacja zapamiętuje szerokość, wysokość i maksymalizację okna sprzętu niezależnie od okna monitora. Przy kolejnym otwarciu przywraca ostatni rozmiar i centruje okno. Ustawienie działa także po restarcie aplikacji. Minimalizacja nie nadpisuje zapisanego rozmiaru. Po zmianie rozdzielczości wymiary są ograniczane do rozmiaru ekranu z zachowaniem minimum 875 × 650 pikseli.
+
+## Pasek narzędzi i tabela
+
+Po lewej wybierasz lokalizację, typy sprzętu i **Wykluczenia**. Miętowy kolor oznacza aktywny typ, a liczba przy wykluczeniach pokazuje liczbę wybranych kategorii. Pole wyszukiwania zajmuje wolne miejsce przed przyciskami **Kolumny**, **Eksportuj widok**, **Pobierz z SOD** i **Importuj Excel**.
+
+Kolor etykiety statusu odpowiada kafelkowi. Rekordy **Released** zachowują własny napis w kolorze **Installed**. Ikony kategorii i etykiety są elementami widoku. Kopiowanie, sortowanie, wyszukiwanie i eksport korzystają z tych samych wartości co wcześniej. Po lewej stronie stopki widać nazwę kafelka i liczbę rekordów lub wynik filtrowania, po prawej komunikat o stanie operacji.
+
+Tabela, rozwijana lista lokalizacji i menu tabeli mają zaokrąglone narożniki. Bursztynowe podświetlenie wskazuje wybraną lokalizację lub aktywną pozycję menu. Gwiazdka po prawej stronie lokalizacji służy do przypinania. Kliknięcie komórki prawym przyciskiem otwiera menu **Kopiuj** z ikoną dwóch kartek.
+
 ## Pobieranie raportu z SOD
 
-Przycisk **Importuj plik Excel** wyświetla na środku ekranu przypomnienie o pobraniu raportu. **Instrukcja** otwiera cztery kroki w aplikacji. Skrót **F1** w bezczynnym oknie sprzętu przywołuje okno z instrukcją również po wyłączeniu przypomnienia.
+### Pobranie w aplikacji
+
+1. Po połączeniu z ServiceNow wybierz **Pobierz z SOD**. Monitoring może być zatrzymany. Aplikacja otworzy drugą kartę w tej samej sesji Chromium. Po przekierowaniu na stronę główną SOD aplikacja ponownie otworzy raport nr 6 jeden raz.
+2. Poczekaj na podsumowanie lub wybierz **Anuluj**. Raport obejmuje wszystkie lokalizacje, niezależnie od filtrów widoku. Aplikacja wysyła formularz bez ograniczeń i pobiera Excel z wyniku. Sprawdza kolumny, unikalność ID oraz zgodność liczby rekordów z dodatnim licznikiem SOD. Pusty, niepełny lub błędny raport pozostawia dotychczasowe dane.
+3. Porównaj liczbę dodanych, usuniętych i zaktualizowanych rekordów. **Zatwierdź import** zastępuje cały zestaw. Anulowanie pozostawia poprzedni zapis. Po zmianie rewizji aplikacja ponownie wyświetli przeliczone podsumowanie.
+
+**Logowanie do ADEO** zależy od wspólnej opcji **Ustawienia → Przeglądarka i logowanie → Automatyczne logowanie**. Jeśli sesja działa, SOD otworzy się bez dodatkowych czynności. Przy włączonej opcji aplikacja może wybrać jedno zapamiętane konto i zatwierdzić hasło uzupełnione przez Chromium. Samo zapamiętanie konta nie wystarcza.
+
+Jeśli pojawi się kilka kont, zabraknie hasła, ADEO poprosi o dodatkowe potwierdzenie lub opcja jest wyłączona, dokończ logowanie w Chromium. Po przejęciu formularza przez użytkownika aplikacja czeka na zakończenie logowania. Stopka wskazuje aktualny krok. Możesz anulować pobranie. [Zasady logowania](../decyzje/064-logowanie-adeo-sod.md)
+
+Jednocześnie można prowadzić jeden import. Arkusz pozostaje w pamięci, z limitem 32 MiB. Druga karta zamyka się po transferze lub przerwaniu operacji. Odczyty monitoringu mogą się opóźnić, szczególnie przy otwieraniu strony. [Obsługa raportu](../../neto_incident_monitor/sod_report.py) · [Wspólna sesja](../decyzje/063-raport-sod.md)
+
+### Ręczny import pliku
+
+Przycisk **Importuj Excel** wyświetla na środku ekranu przypomnienie o pobraniu raportu. **Instrukcja** otwiera cztery kroki w aplikacji. Skrót **F1** w bezczynnym oknie sprzętu przywołuje okno z instrukcją również po wyłączeniu przypomnienia.
 
 1. Otwórz [raport urządzeń w SOD](https://sod.leroymerlin.pl/PlusWorkflow/CreateSavedReport.do?reportId=6).
 2. Pozostaw pola **Ograniczenia** puste i kliknij **Filtruj**.
@@ -15,7 +41,7 @@ W krokach 2 i 3 aplikacja nakłada pomarańczowe ramki na zrzuty [formularza](..
 
 **Importuj** zapamiętuje wybór **Nie pokazuj ponownie** przed otwarciem okna wyboru pliku. Zamknięcie przypomnienia krzyżykiem lub klawiszem Esc anuluje operację bez zapisu. Aby przywrócić przypomnienie, użyj **F1**, odznacz opcję i kliknij **Importuj**. Możesz anulować sam wybór pliku.
 
-Preferencja działa także przed pierwszym importem. Lokalny wątek sprzętu obsługuje pusty plik znacznika `equipment.sqlite3.skip-sod-guide` obok bazy. Pełny reset usuwa znacznik. Aplikacja otwiera raport w domyślnej przeglądarce tylko na polecenie użytkownika. Nie pobiera raportu w tle. [Instrukcja](../../neto_incident_monitor/equipment_import_guide.py) · [Okno sprzętu](../../neto_incident_monitor/equipment_ui.py)
+Preferencja działa także przed pierwszym importem. Lokalny wątek sprzętu obsługuje pusty plik znacznika `equipment.sqlite3.skip-sod-guide` obok bazy. Pełny reset usuwa znacznik. Link w instrukcji otwiera raport w domyślnej przeglądarce. Wyłączenie przypomnienia nie wpływa na przycisk **Pobierz z SOD**. [Instrukcja](../../neto_incident_monitor/equipment_import_guide.py) · [Okno sprzętu](../../neto_incident_monitor/equipment_ui.py)
 
 ## Zakres liczników
 
@@ -65,7 +91,7 @@ Termin zmiany to ostatni dzień miesiąca poprzedzającego kwartał, w którym w
 
 ## Kolumny tabeli
 
-Po wczytaniu zestawu przycisk **Kolumny tabeli** otwiera listę 22 pól. Obejmuje wszystkie 19 kolumn udokumentowanego eksportu SOD, komentarz i dwie daty obliczane przez moduł. Domyślnie widoczne są **Status**, **Kategoria szczegółowa**, **Kategoria sprzętu**, **Numer seryjny (SOD)**, **Koniec leasingu**, **Pierwotna data**, **Przedłużona data** i **Komentarz**. [Nagłówki eksportu SOD](../analizy/eksport-sprzetu.md#struktura-pliku)
+Po wczytaniu zestawu przycisk **Kolumny** otwiera listę 22 pól. Obejmuje wszystkie 19 kolumn udokumentowanego eksportu SOD, komentarz i dwie daty obliczane przez moduł. Domyślnie widoczne są **Status**, **Kategoria szczegółowa**, **Kategoria sprzętu**, **Numer seryjny (SOD)**, **Koniec leasingu**, **Pierwotna data**, **Przedłużona data** i **Komentarz**. [Nagłówki eksportu SOD](../analizy/eksport-sprzetu.md#struktura-pliku)
 
 Opcjonalnie można włączyć **ID SOD**, **Lokalizację**, **Numer seryjny (SL)**, **Numer seryjny skanowany**, **Datę leasingu do zliczeń**, **Termin zmiany statusu**, **Lp.**, **Asset ID**, **Początek leasingu**, **Login pracownika**, **LDAP pracownika**, **Lokalizację szczegółową**, **Numer zamówienia** i **Właściciela sprzętu**. **Zastosuj** zapisuje wybrany układ w SQLite. [Definicje kolumn](../../neto_incident_monitor/equipment_table.py) · [Ustawienia kolumn](../decyzje/058-kolumny-tabeli-sprzetu.md)
 

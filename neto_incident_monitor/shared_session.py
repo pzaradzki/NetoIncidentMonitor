@@ -20,6 +20,8 @@ from neto_incident_monitor.monitoring import Health, ReadPart, ReadQueue
 from neto_incident_monitor.read_budget import Budget, BudgetExpired, budget_scope
 from neto_incident_monitor.read_errors import AuthenticationRequired, BrowserClosedError, Cancelled
 from neto_incident_monitor.service_now_urls import RECORD_TABLES
+from neto_incident_monitor.sod_report import SodRequest
+from neto_incident_monitor.equipment_data import EquipmentImportError
 
 
 class StopSignal:
@@ -109,6 +111,7 @@ class SharedSession:
         self.reconnect = Event()
         self.reconnect.set()
         self.work = ReadQueue()
+        self.sod_steps = None
         self.cycle = None
         self.filter_parts = ()
         self.manual_filter_parts = {}
@@ -172,6 +175,43 @@ class SharedSession:
             'refresh_queue', queue_scope=part.scope, queue_state='cancelled', outcome='cancelled')
         return True
 
+    def download_sod(self, stop, results, log):
+        """Called only by the equipment worker. The session owns all browser objects."""
+        if not self.connected or self.closed.is_set():
+            raise EquipmentImportError('sod_session')
+        request = SodRequest(stop, results, log)
+        part = ReadPart('sod', log.read_id, request)
+        job_id, merged = self.submit('sod', [part])
+        if merged:
+            raise EquipmentImportError('sod_busy')
+        log.record('equipment_import', equipment_stage='sod_queue', request_id=job_id, timeout_ms=450000,
+                   outcome='started')
+        deadline = monotonic() + 450
+        while not request.done.wait(.1):
+            if stop.is_set() or self.closed.is_set():
+                self.cancel_pending(part)
+                self.app.schedule.request()
+                raise Cancelled()
+            if not self.connected or monotonic() >= deadline:
+                request.abandoned.set()
+                self.cancel_pending(part)
+                raise EquipmentImportError('sod_session' if not self.connected else 'sod_timeout')
+        if stop.is_set() or self.closed.is_set():
+            raise Cancelled()
+        if request.error or request.report is None:
+            raise EquipmentImportError(request.error or 'sod_transfer')
+        return request.report
+
+    def advance_sod(self):
+        start = monotonic()
+        try:
+            next(self.sod_steps)
+        except (StopIteration, Cancelled):
+            self.sod_steps = None
+        elapsed = round((monotonic() - start) * 1000)
+        if elapsed >= 100:
+            self.log.record('equipment_import', equipment_stage='sod_step', duration_ms=elapsed)
+
     def update_filters(self, parts):
         invalidated = {part for url, part in self.manual_filter_parts.items() if parts.get(url) != part}
         self.manual_filter_parts = parts
@@ -216,7 +256,20 @@ class SharedSession:
         self.app.schedule.request()
 
     def confirm_password_save(self, page, diagnostics):
-        request = {'done': Event(), 'choice': None, 'save_failed': False}
+        steps = self.password_save_steps(page, diagnostics)
+        try:
+            while True:
+                try:
+                    next(steps)
+                except StopIteration as finished:
+                    return finished.value
+                page.wait_for_timeout(100)
+        finally:
+            steps.close()
+
+    def password_save_steps(self, page, diagnostics, check=None):
+        request = {'done': Event(), 'choice': None, 'save_failed': False,
+                   'secondary': self.runtime.secondary_login is not None}
         started = monotonic()
         self.runtime.manual_required = True
         if not self.runtime.window or not self.runtime.window.is_visible():
@@ -228,15 +281,18 @@ class SharedSession:
         self.emit('session_password_save', request)
         try:
             while not self.closed.is_set():
+                if check:
+                    check()
                 if page.is_closed():
                     raise BrowserClosedError('Chromium zamknięto podczas oczekiwania na zapis hasła.')
                 if request['done'].is_set():
-                    self.runtime.restore_main_focus = request.get('restore_main_focus', False)
+                    if not request['secondary']:
+                        self.runtime.restore_main_focus = request.get('restore_main_focus', False)
                     return request['choice'] in ('saved', 'disabled')
-                if self.runtime.page.is_closed():
+                if not request['secondary'] and self.runtime.page.is_closed():
                     self.runtime.page = page
                 self.runtime.tick()
-                page.wait_for_timeout(100)
+                yield
             return False
         finally:
             request['done'].set()
@@ -247,8 +303,15 @@ class SharedSession:
                                foreground_confirmed=request.get('foreground_confirmed'),
                                duration_ms=round((monotonic() - started) * 1000))
 
+    def close_sod(self):
+        if self.sod_steps is not None:
+            self.sod_steps.close()
+            self.sod_steps = None
+
     def authenticate(self, page, stop, *, visible=False):
         self.connected = False
+        # A lost monitor session invalidates SOD and owns the shared login window.
+        self.close_sod()
         self.runtime.visible_login = visible
         self.runtime.restore_main_focus = False
         self.emit('session_waiting')
@@ -484,6 +547,7 @@ class SharedSession:
             if not self.closed.is_set():
                 raise BrowserClosedError('Sesja Chromium została zamknięta.')
         finally:
+            self.close_sod()
             if tick_token is not None:
                 ACTION_TICK.reset(tick_token)
             close_session(context, self.runtime, self.log)
@@ -543,6 +607,15 @@ class SharedSession:
                 continue
             selected = self.next_part(cycle)
             if selected is None:
+                if self.sod_steps is not None:
+                    self.advance_sod()
+                    if self.sod_steps is not None:
+                        now = monotonic()
+                        deadlines = cycle.deadlines.values() if cycle else ()
+                        remaining = min(deadlines, default=now + 1) - now
+                        browser_actions.wait_for_browser_cycle(
+                            page, self.app.schedule, max(0, min(.1, remaining)), self.closed)
+                    continue
                 if self.default_layouts:
                     self.prefetch_layout(page)
                     continue
@@ -557,6 +630,17 @@ class SharedSession:
                 browser_actions.wait_for_browser_cycle(page, self.app.schedule, max(0, next_read - monotonic()), self.closed)
                 continue
             part, source = selected
+            if part.scope == 'sod':
+                if self.sod_steps is not None or not self.connected:
+                    part.data.finish('sod_busy' if self.sod_steps is not None else 'sod_session')
+                    self.active_job_success = False
+                else:
+                    signal = StopSignal(self.closed, part.data.stop, part.data.abandoned)
+                    self.sod_steps = part.data.run(page, self.runtime, signal, self.password_save_steps)
+                    self.advance_sod()
+                self.work.complete_part(part, manual=True, success=False)
+                self.finish_manual_job(cycle)
+                continue
             if source == 'filter' and prefetch_between_filters and self.default_layouts:
                 self.prefetch_layout(page)
                 prefetch_between_filters = False
@@ -689,7 +773,8 @@ class SharedSession:
         if dashboard_due and not any(part.scope == 'dashboard' for part in self.work.pending_refreshes()[1]):
             cycle.dashboard_part = ReadPart('dashboard', data={})
             return cycle.dashboard_part, 'dashboard'
-        if not startup_scope and not first_dashboard and cycle and self.after_manual:
+        if (not startup_scope and not first_dashboard and cycle
+                and (self.after_manual or self.work.next_scope() == 'sod')):
             self.after_manual = False
             part = cycle.next_filter(self.filter_parts)
             if part:

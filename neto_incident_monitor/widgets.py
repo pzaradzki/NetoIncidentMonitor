@@ -185,8 +185,9 @@ class PriorityDots:
 
 class IncidentMenu(tk.Toplevel):
     """Borderless popup with keyboard navigation and outside-click dismissal."""
-    def __init__(self, parent):
+    def __init__(self, parent, *, selection_color=ACCENT):
         super().__init__(parent, background="#373c46")
+        self.selection_color = selection_color
         self.withdraw()
         self.overrideredirect(True)
         self.rows = []
@@ -216,7 +217,7 @@ class IncidentMenu(tk.Toplevel):
     def select(self, index):
         self.selected = index
         for i, (row, _) in enumerate(self.rows):
-            row.configure(background=ACCENT if i == index else SURFACE)
+            row.configure(background=self.selection_color if i == index else SURFACE)
         return "break"
 
     def move_selection(self, step):

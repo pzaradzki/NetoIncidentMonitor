@@ -147,6 +147,24 @@ class InputOwnershipScopeTests(unittest.TestCase):
   popup.close()
   self.assertTrue(take_manual_password_entry(self.page))
 
+ def test_password_marker_is_isolated_between_login_roots_in_one_context(self):
+  from neto_incident_monitor.authentication import set_login_activity, clear_login_activity, take_manual_password_entry
+  other=self.ctx.new_page()
+  other.route('**/*',lambda route:route.fulfill(body='<input type=password>',content_type='text/html'))
+  other.goto('https://idpb2e.adeo.com/login')
+  self.page.goto('https://idpb2e.adeo.com/password')
+  self.page.evaluate("document.body.innerHTML='<input type=password>'")
+  for owner,unrelated in ((self.page,other),(other,self.page)):
+   set_login_activity(owner)
+   set_login_activity(unrelated)
+   owner.locator('input').press('x')
+   self.assertFalse(take_manual_password_entry(unrelated))
+   clear_login_activity(unrelated)
+   self.assertTrue(take_manual_password_entry(owner))
+   owner.locator('input').press('y')
+   self.assertTrue(take_manual_password_entry(owner))
+   clear_login_activity(owner)
+
  def test_password_save_prompt_is_skipped_with_auto_login_disabled(self):
   from threading import Event
   from neto_incident_monitor.browser_login import wait_for_login

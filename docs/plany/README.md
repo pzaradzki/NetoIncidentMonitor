@@ -11,6 +11,8 @@ Ostatnia odnotowana paczka eksperymentalna to 1.12.0-experimental.5, a ostatnie 
 
 | Plan | Wynik / dowody |
 | --- | --- |
+| [Automatyczne logowanie ADEO dla SOD](zakonczone/automatyczne-logowanie-sod.md) | Potwierdzono wybór konta, autouzupełnienie w ukrytym Chromium, obsługę ręczną i SSO. Odczyt SLA podczas pobierania 58 237 pozycji. Regresja Windows zaliczyła 690 testów, dwa pominięto. Zmiana w źródłach po lokalnej kompilacji 1.13.10. |
+| [Pobieranie raportu z SOD](zakonczone/pobieranie-raportu-sod.md) | Druga karta wspólnej sesji, potwierdzenie przed zapisem. ADEO, 58 124 pozycje i udany odczyt SLA. Test EXE offline i 95 testów zakresowych zaliczone. |
 | [Wydanie 1.13.9](zakonczone/wydanie-1.13.9.md) | Opublikowano moduł zarządzania sprzętem i rozszerzenie filtrów katalogowych. Przeszło 665 testów i cztery próby EXE offline. |
 | [Trwały import sprzętu i podsumowanie zmian](zakonczone/trwaly-import-sprzetu-i-podsumowanie-zmian.md) | Zapis po potwierdzeniu, porównanie po ID SOD i odtworzenie zestawu po restarcie. Sprawdzono rzeczywisty eksport 58 023 rekordów. Regresja Windows zaliczyła 632 testy, dwa pominięto. |
 | [Rozszerzenie walidacji zmiennych katalogowych](zakonczone/rozszerzenie-walidacji-zmiennych-katalogowych.md) | Potwierdzono równość dla odwołań na SCTASK i RITM. Filtr SCTASK zwrócił trzy zgodne zgłoszenia na ADEO. Regresja Windows zaliczyła 623 testy, dwa pominięto. |

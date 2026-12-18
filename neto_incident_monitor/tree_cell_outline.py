@@ -7,8 +7,11 @@ class TreeCellOutline:
         self.table = table
         self.edges = tuple(tk.Frame(table, bg=color, borderwidth=0) for _ in range(4))
         for edge in self.edges:
-            for sequence in ('ButtonPress', 'ButtonRelease', 'MouseWheel'):
-                edge.bind(f'<{sequence}>', lambda event, name=sequence: self.forward(event, name))
+            self.bind_overlay(edge)
+
+    def bind_overlay(self, widget):
+        for sequence in ('ButtonPress', 'ButtonRelease', 'MouseWheel', 'B1-Motion'):
+            widget.bind(f'<{sequence}>', lambda event, name=sequence: self.forward(event, name))
 
     def forward(self, event, sequence):
         table = self.table
@@ -18,7 +21,7 @@ class TreeCellOutline:
         }
         if sequence == 'MouseWheel':
             options['delta'] = event.delta
-        else:
+        elif sequence != 'B1-Motion':
             sequence = f'{sequence}-{event.num}'
         table.event_generate(f'<{sequence}>', **options)
         return 'break'

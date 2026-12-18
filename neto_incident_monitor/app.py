@@ -1353,14 +1353,31 @@ class App(DynamicColumns, TableLoading):
             self.status.set("Zasobnik nie jest gotowy — okno pozostaje widoczne.")
 
     def window_changed(self, event):
-        if event.widget is not self.root or self.quitting or self.window_restoring:
+        window = event.widget
+        if self.quitting:
             return
-        state = self.root.state()
+        if window is self.root:
+            if self.window_restoring:
+                return
+        elif window is not self.equipment_window or window.closing:
+            return
+        state = window.state()
         if state not in ("normal", "zoomed"):
             return
-        self.window_layout["maximized"] = state == "zoomed"
-        if state == "normal":
-            self.window_layout["geometry"] = self.root.geometry()
+        if window is self.root:
+            self.window_layout["maximized"] = state == "zoomed"
+            if state == "normal":
+                self.window_layout["geometry"] = window.geometry()
+        else:
+            previous = self.window_layout.get('equipment')
+            layout = {'maximized': state == 'zoomed'}
+            if state == 'normal':
+                layout.update(width=window.winfo_width(), height=window.winfo_height())
+            elif isinstance(previous, dict):
+                layout = {**previous, **layout}
+            if layout == previous:
+                return
+            self.window_layout['equipment'] = layout
         if self.window_save_timer is not None:
             self.root.after_cancel(self.window_save_timer)
         self.window_save_timer = self.root.after(700, self.save_window_layout)
@@ -1373,6 +1390,8 @@ class App(DynamicColumns, TableLoading):
             settings = config_io.read_json(config_io.CONFIG, {})
             settings["window_layout"] = dict(self.window_layout)
             config_io.save_json(config_io.CONFIG, settings)
+            if self.window_layout.get('equipment') != self.saved_window_layout.get('equipment'):
+                LOG.info("Zapisano rozmiar i stan okna zarządzania sprzętem")
             self.saved_window_layout = dict(self.window_layout)
         except (OSError, ValueError):
             LOG.exception("Nie udało się zapisać rozmiaru okna")
@@ -1750,7 +1769,11 @@ class App(DynamicColumns, TableLoading):
             return
         from neto_incident_monitor.equipment_ui import EquipmentWindow
 
-        window = self.equipment_window = EquipmentWindow(self.root)
+        session = getattr(self, 'session', None)
+        window = self.equipment_window = EquipmentWindow(
+            self.root, layout=self.window_layout.get('equipment'),
+            download_sod=session.download_sod if session else None)
+        window.bind('<Configure>', self.window_changed, add='+')
 
         def forget_window(event):
             if event.widget is window:
@@ -2400,7 +2423,8 @@ class App(DynamicColumns, TableLoading):
         y = max(0, (dialog.winfo_screenheight() - height) // 2)
         geometry = f'+{x}+{y}'
         dialog.geometry(geometry)
-        self.session_status.set('Oczekiwanie na zapis poświadczeń')
+        if not request.get('secondary'):
+            self.session_status.set('Oczekiwanie na zapis poświadczeń')
         dialog.deiconify()
 
         def focus_prompt():

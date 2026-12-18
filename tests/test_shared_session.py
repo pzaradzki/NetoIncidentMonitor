@@ -446,6 +446,27 @@ class ReadQueueTests(unittest.TestCase):
 
 
 class PasswordSaveWaitTests(unittest.TestCase):
+    def test_monitor_reauthentication_closes_secondary_prompt_before_login(self):
+        session = SharedSession(Mock(), Path('unused'))
+        session.runtime = Mock()
+        session.log = Mock()
+        page = Mock()
+        page.is_closed.return_value = False
+        session.runtime.secondary_login = page
+        session.sod_steps = session.password_save_steps(page, session.log)
+        next(session.sod_steps)
+        event, prompt = session.app.events.put.call_args.args[0]
+        self.assertEqual(event, 'session_password_save')
+        self.assertTrue(prompt['secondary'])
+        def verify(*args, **kwargs):
+            self.assertTrue(prompt['done'].is_set())
+            self.assertIsNone(session.sod_steps)
+            return False
+        with patch('neto_incident_monitor.shared_session.authentication_required', return_value=True), \
+                patch('neto_incident_monitor.browser_login.wait_for_login', side_effect=verify) as login:
+            self.assertFalse(session.authenticate(page, session.closed))
+            login.assert_called_once()
+
     def test_session_can_become_ready_while_debug_window_is_visible(self):
         session = SharedSession(Mock(), Path('unused'))
         session.log = Mock()

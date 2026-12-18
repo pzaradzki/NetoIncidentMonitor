@@ -10,6 +10,22 @@ from neto_incident_monitor.automatic_login import AutomaticLogin
 
 
 class LoginDiagnosticsTests(unittest.TestCase):
+    def test_sod_login_stages_stay_correlated_after_logger_failure(self):
+        log = diagnostics.LoginDiagnostics(source='equipment')
+        with patch.object(diagnostics._logger, 'info', side_effect=OSError('PRIVATE_PATH')):
+            log.record('equipment_import', equipment_stage='sod_auto', outcome='started')
+        with self.assertLogs(diagnostics._logger, level='INFO') as captured:
+            for stage in ('sod_auto', 'sod_manual', 'sod_saved', 'sod_return'):
+                log.record('equipment_import', equipment_stage=stage, outcome='authentication',
+                           duration_ms=120, url='PRIVATE_SSO', password='PRIVATE_PASSWORD')
+        rows = [json.loads(entry.getMessage()) for entry in captured.records]
+        self.assertEqual([row['equipment_stage'] for row in rows],
+                         ['sod_auto', 'sod_manual', 'sod_saved', 'sod_return'])
+        self.assertEqual({row['read_id'] for row in rows}, {log.read_id})
+        self.assertEqual({row['run_id'] for row in rows}, {diagnostics.RUN_ID})
+        self.assertEqual({row['source'] for row in rows}, {'equipment'})
+        self.assertNotIn('PRIVATE_', str(rows))
+
     def test_snapshot_records_structure_without_credentials_or_sso_tokens(self):
         with self.assertLogs(diagnostics._logger, level='INFO') as captured, sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)

@@ -1,5 +1,7 @@
 # 052 — Izolacja modułu Zarządzanie sprzętem
 
+Granicę dla pobrania raportu rozszerza [decyzja 063](063-raport-sod.md). Lokalny import nadal działa bez połączenia.
+
 **Status.** Granica względem monitoringu pozostaje przyjęta. Zasady przechowywania i zatwierdzania zestawu zastępuje [decyzja 054](054-trwaly-zapis-sprzetu.md).
 
 **Decyzja.** Monitoring i sprzęt współdzielą Tk. `App` zarządza otwieraniem i zamykaniem okna sprzętu. Okno uruchamia własny, odczytowy import lokalnego Excela. Udany import staje się migawką w pamięci okna. Anulowanie i błąd zachowują poprzednią udaną migawkę. Zamknięcie okna anuluje import i odrzuca spóźniony wynik.
