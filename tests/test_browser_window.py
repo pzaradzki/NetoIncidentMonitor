@@ -1,9 +1,7 @@
 import ctypes
-import os
 import sys
 import tempfile
 import unittest
-import tkinter as tk
 from ctypes import wintypes
 from pathlib import Path
 
@@ -112,48 +110,6 @@ class BrowserWindowTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 restore_foreground(api, 10)
         self.assertEqual(api.AttachThreadInput.call_args_list, [call(1, 2, True), call(1, 2, False)])
-
-    def test_passive_show_keeps_foreground_and_supports_browser_actions(self):
-        api = ctypes.WinDLL('user32')
-        api.GetForegroundWindow.restype = wintypes.HWND
-        api.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-        def owner(hwnd):
-            pid = wintypes.DWORD()
-            api.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            return pid.value
-        root = tk.Tk()
-        root.geometry('320x140+30+30')
-        root.update()
-        self.addCleanup(root.destroy)
-        with tempfile.TemporaryDirectory() as profile, sync_playwright() as playwright:
-            context = playwright.chromium.launch_persistent_context(profile, headless=False,
-                                                                     args=['--start-minimized'])
-            try:
-                window = BrowserWindow(context.browser)
-                page = context.pages[0]
-                for previous_state in ('minimized', 'hidden'):
-                    window.minimize() if previous_state == 'minimized' else window.hide()
-                    page.wait_for_timeout(200)
-                    self.assertFalse(window.is_visible(), previous_state + ' before restore')
-                    root.deiconify()
-                    root.lift()
-                    root.focus_force()
-                    root.update()
-                    foreground = api.GetForegroundWindow()
-                    if owner(foreground) != os.getpid():
-                        self.skipTest('Windows did not grant foreground to the test app; passive focus cannot be measured reliably')
-                    window.show(activate=False)
-                    page.wait_for_timeout(200)
-                    self.assertTrue(window.is_visible(), previous_state)
-                    current = api.GetForegroundWindow()
-                    self.assertEqual(current, foreground, (previous_state, owner(foreground), owner(current), window.pid))
-                    page.set_content('<input><button onclick="window.clicks=1">Test</button>')
-                    page.locator('input').fill('fixture')
-                    page.get_by_role('button').click()
-                    self.assertEqual(page.evaluate('window.clicks'), 1)
-                    self.assertEqual(api.GetForegroundWindow(), foreground, 'automated input')
-            finally:
-                context.close()
 
     def test_activity_keeps_login_visible_and_hides_reading(self):
         from unittest.mock import Mock

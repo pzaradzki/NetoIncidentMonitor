@@ -356,7 +356,7 @@ class EquipmentWindowTests(unittest.TestCase):
                 table.event_generate('<B1-Motion>', x=end, y=10)
                 table.event_generate('<ButtonRelease-1>', x=end, y=10)
                 self.wait_for(root, lambda: window.stop_import is None)
-            ordered = (*original[1:3], 'status', *original[3:])
+            ordered = ('store', 'detailed_category', 'category', 'status', *original[4:])
             self.assertEqual(table['displaycolumns'], ordered)
             self.assertFalse(table.column_drop_marker.winfo_ismapped())
             self.assertEqual(window.table_state.sort_column, 'category')
@@ -408,8 +408,8 @@ class EquipmentWindowTests(unittest.TestCase):
         root.withdraw()
         try:
             window = self.open_window(root)
-            default = ('status', 'detailed_category', 'category', 'sod_serial', 'source_lease_end', 'base_lease_end',
-                       'extended_lease_end', 'comment')
+            default = ('store', 'status', 'detailed_category', 'category', 'sod_serial', 'source_lease_end',
+                       'base_lease_end', 'extended_lease_end', 'comment')
             self.assertEqual(window.table['displaycolumns'], default)
             with self.assertLogs('neto.login_diagnostics', level='INFO') as captured:
                 window.start_import(path)
@@ -423,7 +423,7 @@ class EquipmentWindowTests(unittest.TestCase):
             window.columns_button.invoke()
             dialog = window.columns_dialog
             self.assertEqual(tuple(key for key, choice in dialog.choices.items() if choice.get()), default)
-            original_optional = ('device', 'store', 'sl_serial', 'scanned_serial', 'lease_end', 'change_deadline')
+            original_optional = ('device', 'sl_serial', 'scanned_serial', 'lease_end', 'change_deadline')
             extra_values = {'row_number': '12', 'asset_id_sl': '00042', 'lease_start': '15.02.2023',
                             'employee_login': 'synthetic-login', 'employee_ldap': 'synthetic-ldap',
                             'detailed_location': 'Magazyn', 'order_number': '0012', 'owner': 'Leasingodawca'}
@@ -455,6 +455,44 @@ class EquipmentWindowTests(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_all_locations_includes_empty_respects_exclusions_and_survives_reload(self):
+        path = write_book(self.database_path.with_name('all.xlsx'), [
+            row('first', 'Installed', store='A'),
+            row('second', 'Released', store='Wszystkie'),
+            row('third', 'Return', store=''),
+            row('excluded', 'Installed', store='B', category='Switch'),
+        ])
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            window = self.open_window(root)
+            window.start_import(path)
+            self.confirm_preview(root, window)
+            picker = window.store
+            self.assertEqual(picker.get(), 'A')
+            self.assertEqual(picker.cget('values')[0], 'Wszystkie')
+            self.assertIn('Wszystkie (lokalizacja)', picker.cget('values'))
+            picker.open_popup()
+            root.update()
+            self.assertFalse(picker.tree.item('0', 'image'))
+            picker.activate('0', pin=True)
+            self.assertIsNone(window.stop_import)
+            picker.activate('0')
+            self.wait_for(root, lambda: window.stop_import is None)
+            window.select_tile((0, 0))
+            self.assertEqual({r.device for r in window.visible_rows}, {'first', 'second'})
+            window.destroy()
+            window = self.open_window(root)
+            self.assertEqual(window.store.get(), 'Wszystkie')
+            window.select_tile((1, 0))
+            self.assertEqual({r.device for r in window.visible_rows}, {'first', 'second', 'third'})
+            window.start_import(write_book(path, [row('replacement', 'Installed', store='C')]))
+            self.confirm_preview(root, window)
+            self.assertEqual(window.store.get(), 'Wszystkie')
+            self.assertEqual([r.device for r in window.visible_rows], ['replacement'])
+        finally:
+            root.destroy()
+
     def test_location_stars_reorder_without_selecting_and_persist(self):
         path = write_book(self.database_path.with_name('pins.xlsx'), [
             row('synthetic-a', 'Installed', store='S0002'),
@@ -482,14 +520,14 @@ class EquipmentWindowTests(unittest.TestCase):
 
             click('S0004', pin=True)
             self.wait_for(root, lambda: window.stop_import is None)
-            self.assertEqual(window.store_keys, ('S0004', 'S0002', 'S0003', ''))
+            self.assertEqual(window.store_keys, ('S0004', ui.ALL_STORES, 'S0002', 'S0003', ''))
             self.assertEqual(str(picker.tree.item('0', 'image')[0]), str(picker.star_images[True]))
             self.assertEqual(picker.get(), 'S0002')
             self.assertEqual([record.device for record in window.visible_rows], ['synthetic-a'])
             self.assertIsNone(window.repository.load(Event()).preferred_store)
             click('S0003', pin=True)
             self.wait_for(root, lambda: window.stop_import is None)
-            self.assertEqual(window.store_keys, ('S0003', 'S0004', 'S0002', ''))
+            self.assertEqual(window.store_keys, ('S0003', 'S0004', ui.ALL_STORES, 'S0002', ''))
             click('S0004')
             self.wait_for(root, lambda: window.stop_import is None)
             self.assertIsNone(picker.popup)
@@ -498,14 +536,14 @@ class EquipmentWindowTests(unittest.TestCase):
 
             window = self.open_window(root)
             picker = window.store
-            self.assertEqual(window.store_keys, ('S0003', 'S0004', 'S0002', ''))
+            self.assertEqual(window.store_keys, ('S0003', 'S0004', ui.ALL_STORES, 'S0002', ''))
             self.assertEqual(picker.get(), 'S0004')
             picker.open_popup()
             root.update()
             picker.tree.focus('0')
             picker.tree.event_generate('<space>')
             self.wait_for(root, lambda: window.stop_import is None)
-            self.assertEqual(window.store_keys, ('S0004', 'S0002', 'S0003', ''))
+            self.assertEqual(window.store_keys, ('S0004', ui.ALL_STORES, 'S0002', 'S0003', ''))
             self.assertEqual(picker.get(), 'S0004')
             picker.tree.event_generate('<Escape>')
             self.assertIsNone(picker.popup)
@@ -1180,7 +1218,7 @@ class EquipmentWindowTests(unittest.TestCase):
                 stages = {event.get('equipment_stage') for event in events if event['read_id'] == prepare['read_id']}
                 self.assertTrue({'prepare', 'compare', 'confirmation', 'write', 'apply'}.issubset(stages))
                 self.assertEqual(window.active, ui.DEFAULT_TILE)
-                self.assertEqual(set(window.store.cget('values')), {'Sklep testowy', 'Inna placówka', 'Puste'})
+                self.assertEqual(set(window.store.cget('values')), {'Wszystkie', 'Sklep testowy', 'Inna placówka', 'Puste'})
                 window.store.current(window.store_keys.index('Sklep testowy'))
                 window.store.event_generate('<<ComboboxSelected>>')
                 self.wait_for(root, lambda: window.stop_import is None)
@@ -1246,17 +1284,19 @@ class EquipmentWindowTests(unittest.TestCase):
                 root.update()
                 table = window.table
                 self.assertEqual([table.heading(column, 'text') for column in table['displaycolumns']],
-                                 ['Status', 'Kategoria szczegółowa', 'Kategoria sprzętu', 'Numer seryjny (SOD)',
+                                 ['Lokalizacja', 'Status', 'Kategoria szczegółowa', 'Kategoria sprzętu', 'Numer seryjny (SOD)',
                                   'Koniec leasingu', 'Pierwotna data', 'Przedłużona data', 'Komentarz'])
                 first, second = table.get_children()
                 self.assertEqual([table.set(first, column) for column in table['displaycolumns']],
-                                 ['Long-term extension', 'Monitor przenośny', 'Monitor', '0000123',
+                                 ['Sklep testowy', 'Long-term extension', 'Monitor przenośny', 'Monitor', '0000123',
                                   '03.04.2027', '01.02.2027', '09.08.2027', '—'])
                 self.assertEqual([table.set(second, column) for column in table['displaycolumns']],
-                                 ['Long-term extension', '—', 'Monitor', '—', '—', '—', '—', '—'])
+                                 ['Sklep testowy', 'Long-term extension', '—', 'Monitor', '—', '—', '—', '—', '—'])
                 self.assertEqual(window.visible_rows[0].lease_end, date(2027, 8, 9))
 
                 tooltip = window.heading_tooltip
+                table.xview_moveto(1)
+                root.update()
                 for column, description in (
                         ('source_lease_end', 'Koniec leasingu'),
                         ('base_lease_end', 'Data zakończenia podstawowego okresu leasingu'),

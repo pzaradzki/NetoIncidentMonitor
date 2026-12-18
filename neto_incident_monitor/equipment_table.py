@@ -17,6 +17,7 @@ class EquipmentColumn:
 
 
 TABLE_COLUMNS = {
+    'store': EquipmentColumn('Lokalizacja', 'category'),
     'status': EquipmentColumn('Status', 'status'),
     'detailed_category': EquipmentColumn('Kategoria szczegółowa', 'category'),
     'category': EquipmentColumn('Kategoria sprzętu', 'category'),
@@ -29,7 +30,6 @@ TABLE_COLUMNS = {
 DEFAULT_COLUMNS = tuple(TABLE_COLUMNS)
 TABLE_COLUMNS.update({
     'device': EquipmentColumn('ID SOD', 'serial', 'Identyfikator urządzenia SOD'),
-    'store': EquipmentColumn('Lokalizacja', 'category'),
     'sl_serial': EquipmentColumn('Numer seryjny (SL)', 'serial'),
     'scanned_serial': EquipmentColumn('Numer seryjny skanowany', 'serial'),
     'lease_end': EquipmentColumn('Data leasingu do zliczeń', 'date', 'Data końca leasingu używana przez kafelki'),

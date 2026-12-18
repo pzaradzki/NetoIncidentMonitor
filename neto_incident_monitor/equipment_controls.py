@@ -6,7 +6,7 @@ from tkinter.font import Font
 from PIL import Image, ImageDraw, ImageTk
 
 from neto_incident_monitor.equipment_tile_art import TILE_ART
-from neto_incident_monitor.theme import BG, EQUIPMENT_ACCENT, EQUIPMENT_BUTTON_PALETTE, MUTED, SURFACE, TEXT
+from neto_incident_monitor.theme import BG, EQUIPMENT_ACCENT, MUTED, SURFACE, TEXT
 from neto_incident_monitor.widgets import IncidentMenu, RoundedButton, rounded_surface
 
 
@@ -67,9 +67,10 @@ def glyph(draw, name, x, y, color):
     elif name == 'filter':
         for i in range(3):
             stroke((1+2*i, 4+4*i), (15-2*i, 4+4*i))
-    elif name == 'download':
+    elif name in ('download', 'export'):
         stroke((8, 1), (8, 11))
-        stroke((4, 7), (8, 11), (12, 7))
+        tip, wing = (1, 5) if name == 'export' else (11, 7)
+        stroke((4, wing), (8, tip), (12, wing))
         stroke((1, 11), (1, 15), (15, 15), (15, 11))
     elif name == 'sheet':
         stroke((3, 15), (3, 1), (10, 1), (14, 5), (14, 15), (3, 15))
@@ -142,7 +143,7 @@ class ToolbarButton(RoundedButton):
         self.active = icon in ('monitor', 'phone')
         self.count = 0
         super().__init__(parent, text, command, background=BG, icon=icon)
-        self.font = Font(self, font=('Segoe UI', -12, 'bold' if icon == 'sheet' else 'normal'))
+        self.font = Font(self, font=('Segoe UI', -12, 'normal'))
         self.text_width = self.font.measure(text)
         self.configure(width=self.text_width + 43)
 
@@ -156,22 +157,19 @@ class ToolbarButton(RoundedButton):
         fill, border, ink, accent = FIELD, LINE, TEXT, ICON
         if not self.enabled:
             fill, ink, accent = '#22252b', '#8993a2', '#8993a2'
-        elif self.icon == 'sheet':
-            normal, hover, ink, border = EQUIPMENT_BUTTON_PALETTE
-            fill = hover if self.hover else normal
-            accent = ink
-            border = fill
         elif self.active:
             fill, border, ink, accent = ('#314b40' if self.hover else '#243730'), '#477366', '#e1fbef', ACTIVE
         else:
-            if self.icon == 'download':
+            if self.icon in ('download', 'export'):
                 accent = '#76d6c6'
+            elif self.icon == 'sheet':
+                accent = ACTIVE
             if self.icon in ('phone', 'monitor'):
                 fill, ink = '#20232a', MUTED
             if self.hover:
                 fill, border = '#333a46', '#8594a9'
         if str(self.tk.call('focus')) == str(self):
-            border = EQUIPMENT_BUTTON_PALETTE[3] if self.icon == 'sheet' else accent
+            border = accent
         picture = rounded_surface(width, height, BG, fill, border)
         draw = ImageDraw.Draw(picture)
         if self.icon in ('monitor', 'phone'):

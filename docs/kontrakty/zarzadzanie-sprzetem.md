@@ -47,7 +47,9 @@ Preferencja działa także przed pierwszym importem. Lokalny wątek sprzętu obs
 
 Każdy kafelek ma w prawym dolnym rogu [kolorową ikonę](../../neto_incident_monitor/equipment_tile_art.py). Pomarańczowa ramka wskazuje aktualny wybór. Zera na pozostałych kafelkach są przygaszone, a dodatni licznik zaległych zmian statusu jest czerwony. Ikona „i” w prawym górnym rogu pokazuje zasady zliczania.
 
-Każdy kafelek pokazuje liczbę rekordów w swojej grupie dla wybranej lokalizacji. Jeden rekord odpowiada jednemu identyfikatorowi SOD. Opcja **Puste** obejmuje rekordy bez przypisanej lokalizacji.
+Każdy kafelek pokazuje liczbę rekordów w swojej grupie dla wybranego zakresu lokalizacji. Jeden rekord odpowiada jednemu identyfikatorowi SOD. Opcja **Puste** obejmuje rekordy bez przypisanej lokalizacji.
+
+Opcja **Wszystkie** znajduje się bezpośrednio pod ulubionymi, a gdy ich brak, otwiera listę. Nie ma gwiazdki. Obejmuje wszystkie lokalizacje, w tym **Puste**. Nadal obowiązują przełączniki typu sprzętu, wykluczenia kategorii i filtry tabeli. Eksport obejmuje wynik widoku. Aplikacja zapamiętuje wybór **Wszystkie** między sesjami. Lokalizacja o takiej samej nazwie w SOD ma etykietę **Wszystkie (lokalizacja)**.
 
 - Gwiazdka przy pozycji przypina ją lub odpina. Przypięte lokalizacje pojawiają się u góry alfabetycznie. Kliknięcie nazwy wybiera lokalizację, a kliknięcie gwiazdki zmienia przypięcie. Kliknięcie poza listą, przesunięcie okna lub zmiana jego rozmiaru zamyka listę. Pozycja przewijania zostaje zachowana przy przypinaniu, odpinaniu i kolejnym rozwinięciu w tym samym oknie. Moduł zapamiętuje przypięcia w SQLite, także przy imporcie, w którym chwilowo brakuje lokalizacji. [Przypięcia lokalizacji](../decyzje/057-przypiete-lokalizacje-sprzetu.md)
 - **Telefony** obejmują rekordy `Smartphone` z poprawnym IMEI w co najmniej jednym z trzech pól SN. **Urządzenia** obejmują wszystkie pozostałe rekordy, w tym pozycje `Smartphone` bez poprawnego IMEI. Wyłączenie obu przełączników zeruje liczniki kafelków wczytanego zestawu. [Reguła podziału](../decyzje/062-skanery-w-filtrze-urzadzenia.md)
@@ -91,9 +93,9 @@ Termin zmiany to ostatni dzień miesiąca poprzedzającego kwartał, w którym w
 
 ## Kolumny tabeli
 
-Po wczytaniu zestawu przycisk **Kolumny** otwiera listę 22 pól. Obejmuje wszystkie 19 kolumn udokumentowanego eksportu SOD, komentarz i dwie daty obliczane przez moduł. Domyślnie widoczne są **Status**, **Kategoria szczegółowa**, **Kategoria sprzętu**, **Numer seryjny (SOD)**, **Koniec leasingu**, **Pierwotna data**, **Przedłużona data** i **Komentarz**. [Nagłówki eksportu SOD](../analizy/eksport-sprzetu.md#struktura-pliku)
+Po wczytaniu zestawu przycisk **Kolumny** otwiera listę 22 pól. Obejmuje wszystkie 19 kolumn udokumentowanego eksportu SOD, komentarz i dwie daty obliczane przez moduł. Domyślnie widoczne są **Lokalizacja**, **Status**, **Kategoria szczegółowa**, **Kategoria sprzętu**, **Numer seryjny (SOD)**, **Koniec leasingu**, **Pierwotna data**, **Przedłużona data** i **Komentarz**. [Nagłówki eksportu SOD](../analizy/eksport-sprzetu.md#struktura-pliku)
 
-Opcjonalnie można włączyć **ID SOD**, **Lokalizację**, **Numer seryjny (SL)**, **Numer seryjny skanowany**, **Datę leasingu do zliczeń**, **Termin zmiany statusu**, **Lp.**, **Asset ID**, **Początek leasingu**, **Login pracownika**, **LDAP pracownika**, **Lokalizację szczegółową**, **Numer zamówienia** i **Właściciela sprzętu**. **Zastosuj** zapisuje wybrany układ w SQLite. [Definicje kolumn](../../neto_incident_monitor/equipment_table.py) · [Ustawienia kolumn](../decyzje/058-kolumny-tabeli-sprzetu.md)
+Opcjonalnie można włączyć **ID SOD**, **Numer seryjny (SL)**, **Numer seryjny skanowany**, **Datę leasingu do zliczeń**, **Termin zmiany statusu**, **Lp.**, **Asset ID**, **Początek leasingu**, **Login pracownika**, **LDAP pracownika**, **Lokalizację szczegółową**, **Numer zamówienia** i **Właściciela sprzętu**. **Zastosuj** zapisuje wybrany układ w SQLite. [Definicje kolumn](../../neto_incident_monitor/equipment_table.py) · [Ustawienia kolumn](../decyzje/058-kolumny-tabeli-sprzetu.md)
 
 Przeciągnięcie widocznego nagłówka zmienia kolejność kolumn. Znacznik pokazuje miejsce upuszczenia, a **Escape** anuluje ruch. Krótkie kliknięcie otwiera menu kolumny. Kolejność i widoczność są wspólne dla wszystkich lokalizacji i kafelków oraz odtwarzane po ponownym otwarciu okna. **Przywróć domyślne** i **Zastosuj** przywracają domyślną kolejność i zestaw widocznych kolumn. [Kolejność kolumn](../decyzje/059-kolejnosc-kolumn-sprzetu.md)
 

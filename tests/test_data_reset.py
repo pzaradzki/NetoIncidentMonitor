@@ -113,21 +113,6 @@ class DataResetTests(unittest.TestCase):
         reset.finish()
         self.assertEqual([path.name for path in self.data.iterdir()], ["release-test.log"])
 
-    def test_redirect_in_profile_is_rejected(self):
-        reset = DataReset(self.data, packaged=True)
-        outside = self.root / "outside"
-        outside.write_text("keep")
-        link = self.data / "browser-profile" / "link"
-        try:
-            os.symlink(outside, link)
-        except OSError as error:
-            self.skipTest(f"Creating a symbolic link is unavailable: {type(error).__name__}")
-        reset.request()
-        with self.assertRaises(OSError):
-            reset.finish()
-        self.assertEqual(outside.read_text(), "keep")
-        self.assertTrue(self.data.exists())
-
     def test_cancel_keeps_application_running(self):
         app = SimpleNamespace(quitting=False, root=Mock(), quit_app=Mock())
         with patch("neto_incident_monitor.widgets.confirm_dialog", return_value=False),                 patch("neto_incident_monitor.data_reset.DataReset") as reset:

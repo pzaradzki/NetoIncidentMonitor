@@ -2,7 +2,7 @@
 
 **Status.** Przyjęta i wdrożona w źródłach. Ograniczenie stałej kolejności zastąpiła [decyzja 059](059-kolejnosc-kolumn-sprzetu.md). Pozostałe zasady opisuje też [kontrakt modułu sprzętu](../kontrakty/zarzadzanie-sprzetem.md).
 
-**Decyzja.** Przycisk **Kolumny tabeli** udostępnia wybór pól prezentowanych w tabeli sprzętu. Domyślna lista obejmuje dotychczasowe osiem kolumn. Można włączyć dodatkowe pola i ukryć dowolne z dotychczasowych. Widok wymaga co najmniej jednej widocznej kolumny.
+**Decyzja.** Przycisk **Kolumny tabeli** udostępnia wybór pól prezentowanych w tabeli sprzętu. Domyślny układ obejmuje dziewięć kolumn z lokalizacją na pierwszym miejscu. Można włączyć dodatkowe pola i ukryć dowolne z dotychczasowych. Widok wymaga co najmniej jednej widocznej kolumny.
 
 **Powód.** Rozbudowany zestaw danych jest przydatny przy przeglądaniu urządzeń, a indywidualny wybór pozwala zmieścić potrzebne pola w widoku użytkownika.
 

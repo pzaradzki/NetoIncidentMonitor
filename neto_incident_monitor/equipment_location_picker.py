@@ -1,4 +1,4 @@
-"""The equipment location dropdown, with a separate pin action on every row."""
+"""The equipment location dropdown with pinnable locations."""
 from math import cos, sin, tau
 import sys
 import tkinter as tk
@@ -34,6 +34,7 @@ class EquipmentLocationPicker(ttk.Combobox):
         self.owner = self.winfo_toplevel()
         self.toggle_pin = toggle_pin
         self.pinned_indices = frozenset()
+        self.all_index = None
         self.saving_pin = False
         self.popup = None
         self.tree = None
@@ -66,7 +67,8 @@ class EquipmentLocationPicker(ttk.Combobox):
             self.bind(event, self.open_popup)
         self.bind('<Unmap>', lambda _: self.close_popup())
 
-    def set_pins(self, indices, highlight=None):
+    def set_pins(self, indices, *, all_index, highlight=None):
+        self.all_index = all_index
         self.pinned_indices = frozenset(indices)
         if self.popup is not None:
             position, _ = self.tree.yview()
@@ -77,7 +79,8 @@ class EquipmentLocationPicker(ttk.Combobox):
         tree = self.tree
         tree.delete(*tree.get_children())
         for index, label in enumerate(self.cget('values')):
-            tree.insert('', 'end', iid=str(index), text=label, image=self.star_images[index in self.pinned_indices])
+            image = '' if index == self.all_index else self.star_images[index in self.pinned_indices]
+            tree.insert('', 'end', iid=str(index), text=label, image=image)
 
     def position_view(self, position, highlight=None):
         tree = self.tree
@@ -175,7 +178,8 @@ class EquipmentLocationPicker(ttk.Combobox):
         if item and not self.saving_pin:
             index = int(item)
             if pin:
-                self.toggle_pin(index)
+                if index != self.all_index:
+                    self.toggle_pin(index)
             else:
                 self.close_popup(restore_focus=True)
                 self.current(index)

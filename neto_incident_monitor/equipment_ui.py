@@ -9,7 +9,7 @@ from tkinter.font import Font
 from PIL import Image, ImageDraw, ImageTk
 
 from neto_incident_monitor.equipment_data import (
-    ALL_EQUIPMENT, DUE_LONG_TERM, MISSING_LEASE_END, STATUS_GROUPS, EquipmentImportError, load_equipment,
+    ALL_EQUIPMENT, DUE_LONG_TERM, MISSING_LEASE_END, STATUS_GROUPS, EquipmentImportError, StoreRecords, load_equipment,
 )
 from neto_incident_monitor.equipment_export import export_equipment
 from neto_incident_monitor.equipment_filter_dialogs import CategoryFilterDialog, DateRangeDialog, EquipmentColumnsDialog
@@ -39,6 +39,8 @@ HEADER = '#202329'
 BORDER = '#3b414b'
 SELECTED = '#302a24'
 PAGE_SIZE = 100
+# NUL cannot occur in an XML location name. Only the preference uses this key.
+ALL_STORES = '\0all'
 SEARCH_DELAY_MS = 120
 MIN_WINDOW_WIDTH = 875
 MIN_WINDOW_HEIGHT = 650
@@ -473,7 +475,7 @@ class EquipmentWindow(tk.Toplevel):
         self.columns_button.pack(side='left', padx=(6, 8))
         self.search_frame.configure(width=self.search_entry.winfo_reqwidth(), height=self.columns_button.button_height)
         self.search_frame.pack_propagate(False)
-        self.export_button = ToolbarButton(actions, 'Eksportuj widok', self.request_export, 'download')
+        self.export_button = ToolbarButton(actions, 'Eksportuj widok', self.request_export, 'export')
         self.export_button.pack(side='left', padx=(0, 8))
         self.sod_button = ToolbarButton(actions, 'Pobierz z SOD', self.request_sod, 'download')
         self.sod_button.pack(side='left', padx=(0, 8))
@@ -1179,6 +1181,7 @@ class EquipmentWindow(tk.Toplevel):
         else:
             self.set_column_layout((), ())
             self.snapshot = None
+            self.all_store_records = None
             self.store_keys = ()
             self.store.set('')
             self.store.configure(values=(), state='disabled')
@@ -1190,7 +1193,9 @@ class EquipmentWindow(tk.Toplevel):
         if self.snapshot is None:
             self.active = DEFAULT_TILE
         self.snapshot = snapshot
-        selected = self.preferred_store if self.preferred_store == '' or self.preferred_store in snapshot.stores else previous_store
+        self.all_store_records = None
+        selected = (self.preferred_store if self.preferred_store in ('', ALL_STORES)
+                    or self.preferred_store in snapshot.stores else previous_store)
         self.refresh_store_list(selected)
         self.sync_controls()
         self.file_state.set('Wczytano ' + record_count(snapshot.row_count))
@@ -1202,18 +1207,23 @@ class EquipmentWindow(tk.Toplevel):
 
     def refresh_store_list(self, selected, *, highlight=None):
         def display_name(key):
-            return 'Puste (lokalizacja)' if key == 'Puste' else key or 'Puste'
+            if key == ALL_STORES:
+                return 'Wszystkie'
+            return f'{key} (lokalizacja)' if key in ('Puste', 'Wszystkie') else key or 'Puste'
 
         def order(key):
             pinned = key in self.pinned_stores
             return not pinned, not pinned and key == '', display_name(key).casefold(), key
 
-        self.store_keys = tuple(sorted(self.snapshot.stores.keys() | {''}, key=order))
+        keys = sorted(self.snapshot.stores.keys() | {''}, key=order)
+        if selected not in keys and selected != ALL_STORES:
+            selected = min((key for key in keys if key), key=lambda key: (key.casefold(), key), default='')
+        all_index = sum(key in self.pinned_stores for key in keys)
+        keys.insert(all_index, ALL_STORES)
+        self.store_keys = tuple(keys)
         self.store.configure(values=[display_name(key) for key in self.store_keys])
-        if selected not in self.store_keys:
-            selected = min((key for key in self.store_keys if key), key=lambda key: (key.casefold(), key), default='')
         self.store.current(self.store_keys.index(selected))
-        self.store.set_pins((index for index, key in enumerate(self.store_keys) if key in self.pinned_stores),
+        self.store.set_pins(range(all_index), all_index=all_index,
                             highlight=self.store_keys.index(highlight) if highlight in self.store_keys else None)
 
     def toggle_store_pin(self, index):
@@ -1251,8 +1261,13 @@ class EquipmentWindow(tk.Toplevel):
         if self.filter_dialog is not None:
             self.filter_dialog.destroy()
         self.as_of = date.today()
-        index = self.store.current()
-        records = self.snapshot.stores.get(self.store_keys[index]) if self.snapshot is not None and index >= 0 else None
+        location = self.selected_store()
+        if location == ALL_STORES:
+            if self.all_store_records is None:
+                self.all_store_records = StoreRecords(self.snapshot.records())
+            records = self.all_store_records
+        else:
+            records = self.snapshot.stores.get(location) if self.snapshot is not None else None
         groups = {}
         if records is not None:
             groups = records.groups(self.as_of, devices=self.devices_button.active, phones=self.phones_button.active,
